@@ -1148,6 +1148,12 @@ static bool emitIns_valid_imm_for_alu(INT64 imm, emitAttr size);
 
 // true if this 'imm' can be encoded as the offset in a ldr/str instruction
 static bool emitIns_valid_imm_for_ldst_offset(INT64 imm, emitAttr size);
+// true if an indexed load/store can encode this offset
+static bool emitIns_valid_indexed_ldst(instruction ins, ssize_t offset, unsigned scale);
+// lay displacement is a signed 20-bit immediate
+static bool emitIns_valid_imm_for_lay(ssize_t imm);
+// index register, or 0 when there is none
+static unsigned s390xAddrIndex(instrDesc* id);
 
 // true if this 'imm' can be encoded as the offset in an unscaled ldr/str instruction
 static bool emitIns_valid_imm_for_unscaled_ldst_offset(INT64 imm);

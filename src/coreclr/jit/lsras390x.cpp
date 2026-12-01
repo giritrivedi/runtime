@@ -846,12 +846,14 @@ int LinearScan::BuildIndir(GenTreeIndir* indirTree)
             index                = lea->Index();
             cns                  = lea->Offset();
 
-            // On ARM we may need a single internal register
-            // (when both conditions are true then we still only need a single internal register)
-            if ((index != nullptr))
+            if (index != nullptr)
             {
-                // ARM does not support both Index and offset so we need an internal register
-                buildInternalIntRegisterDefForNode(indirTree);
+                instruction ins = indirTree->OperIs(GT_STOREIND)
+                                      ? compiler->codeGen->ins_Store(indirTree->TypeGet())
+                                      : compiler->codeGen->ins_Load(indirTree->TypeGet());
+                unsigned scale = (lea->gtScale == 0) ? 1 : lea->gtScale;
+                assert(!indirTree->OperIs(GT_NULLCHECK));
+                assert(emitter::emitIns_valid_indexed_ldst(ins, cns, scale));
             }
             else if (!emitter::emitIns_valid_imm_for_ldst_offset(cns, emitTypeSize(indirTree)))
             {
@@ -873,7 +875,8 @@ int LinearScan::BuildIndir(GenTreeIndir* indirTree)
     }
 #endif // FEATURE_SIMD
 
-    int srcCount = BuildIndirUses(indirTree);
+    // r0 is not a valid base or index.
+    int srcCount = BuildIndirUses(indirTree, (RBM_ALLINT & ~RBM_R0).getLow());
     buildInternalRegisterUses();
 
     if (!indirTree->OperIs(GT_STOREIND, GT_NULLCHECK))
@@ -2042,20 +2045,26 @@ int LinearScan::BuildNode(GenTree* tree)
             }
             assert(dstCount == 1);
 
-            // On ARM64 we may need a single internal register
-            // (when both conditions are true then we still only need a single internal register)
-            if ((index != nullptr) && (cns != 0))
+            // lay holds a 20-bit offset and cannot use r0 as the base.
+            bool layFits = (index != nullptr) && (cns != 0) && emitter::emitIns_valid_imm_for_lay(cns);
+            if ((index != nullptr) && (cns != 0) && !layFits)
             {
-                // ARM64 does not support both Index and offset so we need an internal register
                 buildInternalIntRegisterDefForNode(tree);
             }
-            else if (!emitter::emitIns_valid_imm_for_add(cns, EA_8BYTE))
+            else if ((index == nullptr) && !emitter::emitIns_valid_imm_for_add(cns, EA_8BYTE))
             {
                 // This offset can't be contained in the add instruction, so we need an internal register
                 buildInternalIntRegisterDefForNode(tree);
             }
             buildInternalRegisterUses();
-            BuildDef(tree);
+            if (layFits)
+            {
+                BuildDef(tree, (RBM_ALLINT & ~RBM_R0).getLow());
+            }
+            else
+            {
+                BuildDef(tree);
+            }
         }
         break;
 

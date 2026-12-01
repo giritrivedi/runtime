@@ -4853,8 +4853,19 @@ void CodeGen::genLeaInstruction(GenTreeAddrMode* lea)
         genScaledAdd(EA_PTRSIZE, targetReg, memBase->GetRegNum(), index->GetRegNum(), scale);
         if (offset != 0)
         {
-            // target = target + offset
-            emit->emitIns_R_R_I(INS_lay, EA_PTRSIZE, targetReg, targetReg, offset);
+            if (emitter::emitIns_valid_imm_for_lay(offset))
+            {
+                // target = target + offset. r0 means no base.
+                assert(targetReg != REG_R0);
+                emit->emitIns_R_R_I(INS_lay, EA_PTRSIZE, targetReg, targetReg, offset);
+            }
+            else
+            {
+                // offset does not fit in lay
+                regNumber tmpReg = internalRegisters.GetSingle(lea);
+                instGen_Set_Reg_To_Imm(EA_PTRSIZE, tmpReg, offset);
+                emit->emitIns_R_R_R(INS_agrk, EA_PTRSIZE, targetReg, targetReg, tmpReg);
+            }
         }
     }
     else if (lea->HasBase())
