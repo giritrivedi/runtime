@@ -3,13 +3,9 @@
 
 #if defined(TARGET_S390X)
 
-// The ARM64 instructions are all 32 bits in size.
-// we use an unsigned int to hold the encoded instructions.
 // This typedef defines the type that we use to hold encoded instructions.
 //
 typedef unsigned int code_t;
-
-static bool strictArmAsm;
 
 //emit routines
 
@@ -152,59 +148,36 @@ static bool strictArmAsm;
 /*             Debug-only routines to display instructions              */
 /************************************************************************/
 
-const char* emitSveRegName(regNumber reg) const;
 const char* emitVectorRegName(regNumber reg);
-
 #ifdef DEBUG
-void emitInsSveSanityCheck(instrDesc* id);
 #endif // DEBUG
 
 #if defined(DEBUG) || defined(LATE_DISASM)
-void getInsSveExecutionCharacteristics(instrDesc* id, insExecutionCharacteristics& result);
 #endif // defined(DEBUG) || defined(LATE_DISASM)
 
 void emitDispInsHelp(
     instrDesc* id, bool isNew, bool doffs, bool asmfm, unsigned offset, BYTE* pCode, size_t sz, insGroup* ig);
-//void emitDispInsSveHelp(instrDesc* id);
 void emitDispLargeJmp(
     instrDesc* id, bool isNew, bool doffs, bool asmfm, unsigned offset, BYTE* pCode, size_t sz, insGroup* ig);
 void emitDispComma();
 void emitDispInst(instruction ins);
 void emitDispImm(ssize_t imm, bool addComma, bool alwaysHex = false, bool isAddrOffset = false);
 void emitDispElementIndex(const ssize_t imm, const bool addComma);
-void emitDispFloatZero();
-void emitDispFloatImm(ssize_t imm8);
-void emitDispSmallFloatImm(ssize_t imm, instruction ins);
 void emitDispImmOptsLSL(ssize_t imm, bool hasShift, unsigned shiftAmount);
 void emitDispCond(insCond cond);
 void emitDispFlags(insCflags flags);
 void emitDispBarrier(insBarrier barrier);
 void emitDispShiftOpts(insOpts opt);
 void emitDispExtendOpts(insOpts opt);
-void emitDispSveExtendOpts(insOpts opt);
-void emitDispSveExtendOptsModN(insOpts opt, ssize_t imm);
-void emitDispSveModAddr(instruction ins, regNumber reg1, regNumber reg2, insOpts opt, insFormat fmt);
-void emitDispSveImm(regNumber reg1, ssize_t imm, insOpts opt);
-void emitDispSveImmMulVl(regNumber reg1, ssize_t imm);
-void emitDispSveImmIndex(regNumber reg1, insOpts opt, ssize_t imm);
 void emitDispReg(regNumber reg, emitAttr attr, bool addComma);
-void emitDispSveReg(regNumber reg, bool addComma);
-void emitDispSveReg(regNumber reg, insOpts opt, bool addComma);
-void emitDispSveRegIndex(regNumber reg, ssize_t index, bool addComma);
 void emitDispVectorReg(regNumber reg, insOpts opt, bool addComma);
 void emitDispVectorRegIndex(regNumber reg, emitAttr elemsize, ssize_t index, bool addComma);
 void emitDispVectorRegList(regNumber firstReg, unsigned listSize, insOpts opt, bool addComma);
 void emitDispVectorElemList(regNumber firstReg, unsigned listSize, emitAttr elemsize, unsigned index, bool addComma);
-void emitDispSveConsecutiveRegList(regNumber firstReg, unsigned listSize, insOpts opt, bool addComma);
-void emitDispVectorLengthSpecifier(instrDesc* id);
 void emitDispArrangement(insOpts opt);
 void emitDispElemsize(emitAttr elemsize);
 void emitDispShiftedReg(regNumber reg, insOpts opt, ssize_t imm, emitAttr attr);
 void emitDispExtendReg(regNumber reg, insOpts opt, ssize_t imm);
-void emitDispAddrRI(regNumber reg, insOpts opt, ssize_t imm);
-void emitDispAddrRRExt(regNumber reg1, regNumber reg2, insOpts opt, bool isScaled, emitAttr size);
-void emitDispSvePattern(insSvePattern pattern, bool addComma);
-void emitDispSvePrfop(insSvePrfop prfop, bool addComma);
 
 /************************************************************************/
 /*  Private members that deal with target-dependent instr. descriptors  */
@@ -254,64 +227,18 @@ bool     emitInsDestIsOp2(instruction ins);
 emitAttr emitInsTargetRegSize(instrDesc* id);
 emitAttr emitInsLoadStoreSize(instrDesc* id);
 
-emitter::insFormat emitInsFormat(instruction ins);
 emitter::code_t    emitInsCode(instruction ins, insFormat fmt);
-emitter::code_t    emitInsCodeSve(instruction ins, insFormat fmt);
 
 // Generate code for a load or store operation and handle the case of contained GT_LEA op1 with [base + index<<scale +
 // offset]
 void emitInsLoadStoreOp(instruction ins, emitAttr attr, regNumber dataReg, GenTreeIndir* indir);
 
-//  Emit the 32-bit Arm64 instruction 'code' into the 'dst'  buffer
 unsigned emitOutput_Instr(BYTE* dst, code_t code);
-
-// Append the machine code corresponding to the given SVE instruction descriptor.
-BYTE* emitOutput_InstrSve(BYTE* dst, instrDesc* id);
-
-// A helper method to return the natural scale for an EA 'size'
-static unsigned NaturalScale_helper(emitAttr size);
-
-// A helper method to perform a Rotate-Right shift operation
-static UINT64 ROR_helper(UINT64 value, unsigned sh, unsigned width);
-
-// A helper method to perform a 'NOT' bitwise complement operation
-static UINT64 NOT_helper(UINT64 value, unsigned width);
-
-// A helper method to perform a bit Replicate operation
-static UINT64 Replicate_helper(UINT64 value, unsigned width, emitAttr size);
 
 // Method to do check if mov is redundant with respect to the last instruction.
 // If yes, the caller of this method can choose to omit current mov instruction.
 static bool IsMovInstruction(instruction ins);
 bool        IsRedundantMov(instruction ins, emitAttr size, regNumber dst, regNumber src, bool canSkip);
-
-// Methods to optimize a Ldr or Str with an alternative instruction.
-bool IsRedundantLdStr(instruction ins, regNumber reg1, regNumber reg2, ssize_t imm, emitAttr size, insFormat fmt);
-RegisterOrder IsOptimizableLdrStrWithPair(
-    instruction ins, regNumber reg1, regNumber reg2, ssize_t imm, emitAttr size, insFormat fmt);
-bool ReplaceLdrStrWithPairInstr(instruction ins,
-                                emitAttr    reg1Attr,
-                                regNumber   reg1,
-                                regNumber   reg2,
-                                ssize_t     imm,
-                                emitAttr    size,
-                                insFormat   fmt,
-                                bool        localVar = false,
-                                int         varx     = -1,
-                                int         offs     = -1);
-bool IsOptimizableLdrToMov(instruction ins, regNumber reg1, regNumber reg2, ssize_t imm, emitAttr size, insFormat fmt);
-FORCEINLINE bool OptimizeLdrStr(instruction ins,
-                                emitAttr    reg1Attr,
-                                regNumber   reg1,
-                                regNumber   reg2,
-                                ssize_t     imm,
-                                emitAttr    size,
-                                insFormat   fmt,
-                                bool        localVar = false,
-                                int         varx     = -1,
-                                int         offs     = -1 DEBUG_ARG(bool useRsvdReg = false));
-
-bool OptimizePostIndexed(instruction ins, regNumber reg, ssize_t imm, emitAttr regAttr);
 
 emitLclVarAddr* emitGetLclVarPairLclVar2(instrDesc* id)
 {
@@ -326,12 +253,6 @@ emitLclVarAddr* emitGetLclVarPairLclVar2(instrDesc* id)
     }
 }
 
-/************************************************************************
- *
- * This union is used to encode/decode the special ARM64 immediate values
- * that is listed as imm(N,r,s) and referred to as 'bitmask immediate'
- */
-
 union bitMaskImm
 {
     struct
@@ -342,69 +263,6 @@ union bitMaskImm
     };
     unsigned immNRS; // concat N:R:S forming a 13-bit unsigned immediate
 };
-
-/************************************************************************
- *
- *  Convert between a 64-bit immediate and its 'bitmask immediate'
- *   representation imm(i16,hw)
- */
-
-static INT64 emitDecodeBitMaskImm(const emitter::bitMaskImm bmImm, emitAttr size);
-
-/************************************************************************
- *
- * This union is used to encode/decode the special ARM64 immediate values
- * that is listed as imm(i16,hw) and referred to as 'halfword immediate'
- */
-
-union halfwordImm
-{
-    struct
-    {
-        unsigned immVal : 16; // bits  0..15
-        unsigned immHW  : 2;  // bits 16..17
-    };
-    unsigned immHWVal; // concat HW:Val forming a 18-bit unsigned immediate
-};
-
-/************************************************************************
- *
- *  Convert between a 64-bit immediate and its 'halfword immediate'
- *   representation imm(i16,hw)
- */
-
-static INT64 emitDecodeHalfwordImm(const emitter::halfwordImm hwImm, emitAttr size);
-
-/************************************************************************
- *
- * This union is used to encode/decode the special ARM64 immediate values
- * that is listed as imm(i16,by) and referred to as 'byteShifted immediate'
- */
-
-union byteShiftedImm
-{
-    struct
-    {
-        unsigned immVal  : 8; // bits  0..7
-        unsigned immBY   : 2; // bits  8..9
-        unsigned immOnes : 1; // bit   10
-    };
-    unsigned immBSVal; // concat Ones:BY:Val forming a 10-bit unsigned immediate
-};
-
-/************************************************************************
- *
- *  Convert between a 16/32-bit immediate and its 'byteShifted immediate'
- *   representation imm(i8,by)
- */
-
-static UINT32 emitDecodeByteShiftedImm(const emitter::byteShiftedImm bsImm, emitAttr size);
-
-/************************************************************************
- *
- * This union is used to encode/decode the special ARM64 immediate values
- * that are use for FMOV immediate and referred to as 'float 8-bit immediate'
- */
 
 union floatImm8
 {
@@ -421,43 +279,6 @@ union floatImm8
  *
  *  Convert between a double and its 'float 8-bit immediate' representation
  */
-
-static double emitDecodeFloatImm8(const emitter::floatImm8 fpImm);
-
-static ssize_t emitEncodeRotationImm90_or_270(ssize_t imm);
-
-static ssize_t emitDecodeRotationImm90_or_270(ssize_t imm);
-
-static bool emitIsValidEncodedRotationImm90_or_270(ssize_t imm);
-
-static ssize_t emitEncodeRotationImm0_to_270(ssize_t imm);
-
-static ssize_t emitDecodeRotationImm0_to_270(ssize_t imm);
-
-static bool emitIsValidEncodedRotationImm0_to_270(ssize_t imm);
-
-static ssize_t emitEncodeSmallFloatImm(double immDbl, instruction ins);
-
-static double emitDecodeSmallFloatImm(ssize_t imm, instruction ins);
-
-static bool emitIsValidEncodedSmallFloatImm(size_t imm);
-
-/************************************************************************
- *
- *  This union is used to encode/decode the cond, nzcv and imm5 values for
- *   instructions that use them in the small constant immediate field
- */
-
-union condFlagsImm
-{
-    struct
-    {
-        insCond   cond  : 4; // bits  0..3
-        insCflags flags : 4; // bits  4..7
-        unsigned  imm5  : 5; // bits  8..12
-    };
-    unsigned immCFVal; // concat imm5:flags:cond forming an 13-bit unsigned immediate
-};
 
 // Returns an encoding for the specified register used in the 'Rd' position
 static code_t insEncodeReg_Rd(regNumber reg)
@@ -534,7 +355,6 @@ static code_t insEncodeReg_V(regNumber reg)
     return (ureg & mask) << lo;
 }
 
-
 // Returns an encoding for the specified 'R' register used in 'hi' thru 'lo' position.
 template <const size_t hi, const size_t lo>
 static code_t insEncodeReg_R(regNumber reg)
@@ -550,190 +370,33 @@ static code_t insEncodeReg_R(regNumber reg)
     return (ureg & mask) << lo;
 }
 
-// Return an encoding for the specified predicate type used in '16' position.
-static code_t insEncodePredQualifier_16(bool merge);
-
-// Return an encoding for the specified predicate type used in '4' position.
-static code_t insEncodePredQualifier_4(bool merge);
-
-// Return an encoding for the specified 'V' register used in '9' thru '6' position with the times two encoding.
-// This encoding requires that the register number be divisible by two.
-static code_t insEncodeReg_V_9_to_6_Times_Two(regNumber reg);
-
 // Returns an encoding for the imm which represents the condition code.
 static code_t insEncodeCond(insCond cond);
-
 // Returns an encoding for the imm which represents the 'condition code'
 //  with the lowest bit inverted (marked by invert(<cond>) in the architecture manual.
 static code_t insEncodeInvertedCond(insCond cond);
-
 // Returns an encoding for the imm which represents the flags.
 static code_t insEncodeFlags(insCflags flags);
-
-// Returns the encoding for the Shift Count bits to be used for Arm64 encodings
 static code_t insEncodeShiftCount(ssize_t imm, emitAttr size);
-
-// Returns the encoding to select the datasize for most Arm64 instructions
 static code_t insEncodeDatasize(emitAttr size);
 
-// Returns the encoding to select the datasize for the general load/store Arm64 instructions
 static code_t insEncodeDatasizeLS(code_t code, emitAttr size);
-
-// Returns the encoding to select the datasize for the vector load/store Arm64 instructions
 static code_t insEncodeDatasizeVLS(code_t code, emitAttr size);
-
-// Returns the encoding to select the datasize for the vector load/store pair Arm64 instructions
 static code_t insEncodeDatasizeVPLS(code_t code, emitAttr size);
-
-// Returns the encoding to select the datasize for bitfield Arm64 instructions
 static code_t insEncodeDatasizeBF(code_t code, emitAttr size);
-
-// Returns the encoding to select the vectorsize for SIMD Arm64 instructions
 static code_t insEncodeVectorsize(emitAttr size);
-
-// Returns the encoding to set the vector length specifier (vl) for an Arm64 SVE instruction
-static code_t insEncodeVectorLengthSpecifier(instrDesc* id);
-
-// Returns the encoding to select 'index' for an Arm64 vector elem instruction
 static code_t insEncodeVectorIndex(emitAttr elemsize, ssize_t index);
-
-// Returns the encoding to select 'index2' for an Arm64 'ins' elem instruction
 static code_t insEncodeVectorIndex2(emitAttr elemsize, ssize_t index2);
-
-// Returns the encoding for an immediate in the SVE variant of dup (indexed)
-static code_t insEncodeSveBroadcastIndex(emitAttr elemsize, ssize_t index);
-
-// Returns the encoding to select 'index' for an Arm64 'mul' elem instruction
 static code_t insEncodeVectorIndexLMH(emitAttr elemsize, ssize_t index);
-
 // Returns the encoding for a shift instruction, ready for insertion into an instruction.
 static code_t insEncodeShiftImmediate(emitAttr size, bool isRightShift, ssize_t shiftAmount);
-
-// Returns the encoding for ASIMD Shift instruction.
-static code_t insEncodeVectorShift(emitAttr size, bool isRightShift, ssize_t shiftAmount)
-{
-    return insEncodeShiftImmediate(size, isRightShift, shiftAmount) << 16;
-}
-
-// Returns the encoding to select the 1/2/4/8 byte elemsize for an Arm64 vector instruction
 static code_t insEncodeElemsize(emitAttr size);
-
-// Returns the encoding to select the 4/8 byte elemsize for an Arm64 float vector instruction
 static code_t insEncodeFloatElemsize(emitAttr size);
-
-// Returns the encoding to select the index for an Arm64 float vector by element instruction
-static code_t insEncodeFloatIndex(emitAttr elemsize, ssize_t index);
-
-// Returns the encoding to select the vector elemsize for an Arm64 ld/st# vector instruction
 static code_t insEncodeVLSElemsize(emitAttr size);
-
-// Returns the encoding to select the index for an Arm64 ld/st# vector by element instruction
-static code_t insEncodeVLSIndex(emitAttr elemsize, ssize_t index);
-
-// Returns the encoding to select the 'conversion' operation for a type 'fmt' Arm64 instruction
-static code_t insEncodeConvertOpt(insFormat fmt, insOpts conversion);
-
-// Returns the encoding to have the Rn register of a ld/st reg be Pre/Post/Not indexed updated
-static code_t insEncodeIndexedOpt(insOpts opt);
-
-// Returns the encoding to have the Rn register of a ld/st pair be Pre/Post/Not indexed updated
-static code_t insEncodePairIndexedOpt(instruction ins, insOpts opt);
-
 // Returns the encoding to apply a Shift Type on the Rm register
 static code_t insEncodeShiftType(insOpts opt);
-
 // Returns the encoding to apply a 12 bit left shift to the immediate
 static code_t insEncodeShiftImm12(insOpts opt);
-
-// Returns the encoding to have the Rm register use an extend operation
-static code_t insEncodeExtend(insOpts opt);
-
-// Returns the encoding to scale the Rm register by {0,1,2,3,4} in an extend operation
-static code_t insEncodeExtendScale(ssize_t imm);
-
-// Returns the encoding to have the Rm register be auto scaled by the ld/st size
-static code_t insEncodeReg3Scale(bool isScaled);
-
-// Returns the encoding to select the 1/2/4/8 byte elemsize for an Arm64 SVE vector instruction
-static code_t insEncodeSveElemsize(emitAttr size);
-
-// Returns the encoding to select the 1/2/4/8 byte elemsize for an Arm64 Sve vector instruction
-// This specifically encodes the size at bit locations '22-21'.
-static code_t insEncodeSveElemsize_22_to_21(emitAttr size);
-
-// Returns the encoding to select the 1/2/4/8 byte elemsize for an Arm64 Sve vector instruction
-// This specifically encodes the size at bit locations '18-17'.
-static code_t insEncodeSveElemsize_18_to_17(emitAttr size);
-
-// Returns the encoding to select the 4/8 byte elemsize for an Arm64 Sve vector instruction
-// This specifically encodes the field 'sz' at bit location '20'.
-static code_t insEncodeSveElemsize_sz_20(emitAttr size);
-
-// Returns the encoding to select the 4/8 byte elemsize for an Arm64 Sve vector instruction
-// This specifically encodes the field 'sz' at bit location '21'.
-static code_t insEncodeSveElemsize_sz_21(emitAttr size);
-
-// Returns the encoding to select the 1/2/4/8 byte elemsize for an Arm64 SVE vector instruction
-// This specifically encodes the field 'tszh:tszl' at bit locations '23-22:20-19'.
-static code_t insEncodeSveElemsize_tszh_23_tszl_20_to_19(emitAttr size);
-
-// Returns the encoding to select the 4/8 byte elemsize for an Arm64 Sve vector instruction at bit location '30' or
-// '21'.
-// This only works on select formats.
-static code_t insEncodeSveElemsize_30_or_21(insFormat fmt, emitAttr size);
-
-// Returns the encoding for the field 'i1:tszh:tszl' at bit locations '23-22:20-18'.
-static code_t insEncodeSveElemsize_tszh_tszl_and_imm(const insOpts opt, const ssize_t imm);
-
-// Returns the encoding for the field 'tszh:tszl:imm3' at bit locations '23-22:20-19:18-16'.
-static code_t insEncodeSveElemsizeWithShift_tszh_tszl_imm3(const insOpts opt, ssize_t imm, bool isRightShift);
-
-// Returns the encoding for the field 'i1:tsz' at bit locations '20:19-16'.
-static code_t insEncodeSveElemsizeWithImmediate_i1_tsz(const insOpts opt, ssize_t imm);
-
-// Returns the encoding to select the constant values 90 or 270 for an Arm64 SVE vector instruction
-// This specifically encode the field 'rot' at bit location '16'.
-static code_t insEncodeSveImm90_or_270_rot(ssize_t imm);
-
-// Returns the encoding to select the constant values 0, 90, 180 or 270 for an Arm64 SVE vector instruction
-// This specifically encode the field 'rot' at bit locations '14-13'.
-static code_t insEncodeSveImm0_to_270_rot(ssize_t imm);
-
-// Returns the encoding to select the constant float values 0, 0.5, 1.0 or 2.0 for an Arm64 SVE vector instruction
-// This specifically encode the field 'i1' at bit location '5'.
-static code_t insEncodeSveSmallFloatImm(ssize_t imm);
-
-// Returns the first register list size for the given SVE instruction.
-static int insGetSveReg1ListSize(instruction ins);
-
-// Returns true if the SVE instruction has a LSL addr.
-// This is for formats that have [<Xn|SP>, <Xm>, LSL #N], [<Xn|SP>{, <Xm>, LSL #N}]
-static bool insSveIsLslN(instruction ins, insFormat fmt);
-
-// Returns true if the SVE instruction has a <mod> addr.
-// This is for formats that have [<Xn|SP>, <Zm>.T, <mod>], [<Xn|SP>, <Zm>.T, <mod> #N]
-static bool insSveIsModN(instruction ins, insFormat fmt);
-
-// Returns 0, 1, 2, 3 or 4 depending on the instruction and format.
-// This is for formats that have [<Xn|SP>, <Zm>.T, <mod>], [<Xn|SP>, <Zm>.T, <mod> #N], [<Xn|SP>, <Xm>, LSL #N],
-// [<Xn|SP>{, <Xm>, LSL #N}]
-static int insSveGetLslOrModN(instruction ins, insFormat fmt);
-
-// Returns true if the specified instruction can encode the 'dtype' field.
-static bool canEncodeSveElemsize_dtype(instruction ins);
-
-// Returns the encoding to select the 1/2/4/8 byte elemsize for an Arm64 Sve vector instruction
-// for the 'dtype' field.
-static code_t insEncodeSveElemsize_dtype(instruction ins, emitAttr size, code_t code);
-
-// Returns the encoding to select the 4/8/16 byte elemsize for the Arm64 Sve vector instruction 'ld1w'
-// for the 'dtype' field.
-static code_t insEncodeSveElemsize_dtype_ld1w(instruction ins, insFormat fmt, emitAttr size, code_t code);
-
-// Returns the encoding to select the 1/2/4/8 byte elemsize for an Arm64 Sve vector instruction
-// for the 'dtypeh' and 'dtypel' fields.
-static code_t insEncodeSveElemsize_dtypeh_dtypel(instruction ins, insFormat fmt, emitAttr size, code_t code);
-
 // Encodes an immediate value in consecutive bits from most significant position 'hi' to least significant
 // position 'lo'.
 template <const size_t hi, const size_t lo>
@@ -835,35 +498,6 @@ static code_t insEncodeSimm_MultipleOf(ssize_t imm)
     return insEncodeSimm<hi, lo>(imm / mul);
 }
 
-// Returns the encoding for the immediate value as 9-bits at bit locations '21-16' for high and '12-10' for low.
-static code_t insEncodeSimm9h9l_21_to_16_and_12_to_10(ssize_t imm);
-
-// Returns the encoding for the immediate value as 3-bits at bit locations '23-22' for high and '12' for low.
-static code_t insEncodeUimm3h3l_23_to_22_and_12(ssize_t imm);
-
-// Returns the encoding for the immediate value as 8-bits at bit locations '12-5'.
-static code_t insEncodeImm8_12_to_5(ssize_t imm);
-
-// Returns the encoding to select the elemsize for an Arm64 SVE vector instruction plus an immediate.
-// This specifically encodes the field 'tszh:tszl' at bit locations '23-22:9-8'.
-static code_t insEncodeSveShift_23_to_22_9_to_0(emitAttr size, bool isRightShift, size_t imm);
-
-// Returns the encoding to select the 4/8-byte width specifier <R> at bit location 22
-// for an Arm64 Sve instruction.
-static code_t insEncodeSveElemsize_R_22(emitAttr size);
-
-// Returns the immediate value for SVE instructions that encode it as a difference from tszh:tszl:imm3.
-static ssize_t insSveGetImmDiff(const ssize_t imm, const insOpts opt);
-
-// Returns the two 5-bit signed immediates encoded as one ssize_t.
-static ssize_t insSveEncodeTwoSimm5(ssize_t imm1, ssize_t imm2);
-
-// Decodes imm into two 5-bit signed immediates, using the encoding format from insSveEncodeTwoSimm5.
-static void insSveDecodeTwoSimm5(ssize_t imm, /* OUT */ ssize_t* const imm1, /* OUT */ ssize_t* const imm2);
-
-// Returns the encoding to select an insSvePattern
-static code_t insEncodeSvePattern(insSvePattern pattern);
-
 // Returns true if 'reg' represents an integer register.
 static bool isIntegerRegister(regNumber reg)
 {
@@ -926,203 +560,30 @@ static bool isValidSimm_MultipleOf(ssize_t value)
     return isValidSimm<bits>(value / mod) && (value % mod == 0);
 }
 
-// Returns true if 'imm' is a valid broadcast immediate for some SVE DUP variants
-static bool isValidBroadcastImm(ssize_t imm, emitAttr laneSize)
-{
-    // imm fits within 0 <= imm < 2**(7 - (log2(bytes_in_lane) + 1))
-    // e.g. for B => imm < 2**6, H => imm < 2**5, ...
-    ssize_t max = 0;
-    switch (laneSize)
-    {
-        case EA_16BYTE:
-            max = 4;
-            break;
-        case EA_8BYTE:
-            max = 8;
-            break;
-        case EA_4BYTE:
-            max = 16;
-            break;
-        case EA_2BYTE:
-            max = 32;
-            break;
-        case EA_1BYTE:
-            max = 64;
-            break;
-        default:
-            unreached();
-    };
-
-    return (imm >= 0) && (imm < max);
-}
-
-// Returns true if 'value' is a legal rotation value (such as for CDOT, CMLA).
-static bool isValidRot(ssize_t value)
-{
-    return (value == 0) || (value == 90) || (value == 180) || (value == 270);
-}
-
-// Returns true if 'value' represents a valid 'bitmask immediate' encoding.
-static bool isValidImmNRS(size_t value, emitAttr size)
-{
-    return (value >= 0) && (value < 0x2000);
-} // any unsigned 13-bit immediate
-
-// Returns one of the following patterns, depending on width, where `mn` is imm:
-// 0xFFFFFFFFFFFFFFmn, 0xFFFFFFmnFFFFFFmn, 0xFFmnFFmnFFmnFFmn,
-// 0xFFFFFFFFFFFFmnFF, 0xFFFFmnFFFFFFmnFF, 0xmnFFmnFFmnFFmnFF,
-// 0xmnmnmnmnmnmnmnmn
-static ssize_t getBitMaskOnes(const ssize_t imm, const unsigned width)
-{
-    assert(isValidUimm<16>(imm));
-    assert((width % 8) == 0);
-    assert(isValidGeneralLSDatasize((emitAttr)(width / 8)));
-    const unsigned immWidth = isValidUimm<8>(imm) ? 8 : 16;
-
-    const unsigned numIterations = 64 / width;
-    const ssize_t  ones          = ((UINT64)-1) >> (64 - width + immWidth);
-    ssize_t        mask          = 0;
-
-    for (unsigned i = 0; i < numIterations; i++)
-    {
-        mask <<= width;
-        mask |= (ones << immWidth) | imm;
-    }
-
-    return mask;
-}
-
-// Returns one of the following patterns, depending on width, where `mn` is imm:
-// 0x00000000000000mn, 0x000000mn000000mn, 0x00mn00mn00mn00mn,
-// 0x000000000000mn00, 0x0000mn000000mn00, 0xmn00mn00mn00mn00,
-// 0xmnmnmnmnmnmnmnmn
-static ssize_t getBitMaskZeroes(const ssize_t imm, const unsigned width)
-{
-    assert(isValidUimm<16>(imm));
-    assert((width % 8) == 0);
-    assert(isValidGeneralLSDatasize((emitAttr)(width / 8)));
-    const unsigned numIterations = 64 / width;
-    ssize_t        mask          = 0;
-
-    for (unsigned i = 0; i < numIterations; i++)
-    {
-        mask <<= width;
-        mask |= imm;
-    }
-
-    return mask;
-}
-
-// For the IF_SVE_BT_1A encoding, we prefer the DUPM disasm for the following immediate patterns,
-// where 'mn' is some nonzero value:
-// 0xFFFFFFFFFFFFFFmn, 0x00000000000000mn, 0xFFFFFFFFFFFFmn00, 0x000000000000mn00
-// 0xFFFFFFmnFFFFFFmn, 0x000000mn000000mn, 0xFFFFmn00FFFFmn00, 0x0000mn000000mn00
-// 0xFFmnFFmnFFmnFFmn, 0x00mn00mn00mn00mn, 0xmn00mn00mn00mn00
-// 0xmnmnmnmnmnmnmnmn
-// Else, we prefer the MOV disasm.
-static bool useMovDisasmForBitMask(const ssize_t value)
-{
-    ssize_t  imm = value & 0xFF;
-    unsigned minFieldSize;
-
-    if (imm == 0)
-    {
-        imm          = value & 0xFF00;
-        minFieldSize = 16;
-    }
-    else
-    {
-        minFieldSize = 8;
-    }
-
-    assert(isValidUimm<16>(imm));
-
-    // Check for all possible bit field sizes
-    for (unsigned width = minFieldSize; width <= 64; width <<= 1)
-    {
-        if (value == getBitMaskZeroes(imm, width))
-        {
-            return false;
-        }
-
-        if (value == getBitMaskOnes(imm, width))
-        {
-            return false;
-        }
-    }
-
-    return true;
-}
-
-// Returns true if 'value' represents a valid 'halfword immediate' encoding.
-static bool isValidImmHWVal(size_t value, emitAttr size)
-{
-    return (value >= 0) && (value < 0x40000);
-} // any unsigned 18-bit immediate
-
-// Returns true if 'value' represents a valid 'byteShifted immediate' encoding.
-static bool isValidImmBSVal(size_t value, emitAttr size)
-{
-    return (value >= 0) && (value < 0x800);
-} // any unsigned 11-bit immediate
-
-//  For the given 'ins' returns the reverse instruction, if one exists, otherwise returns INS_INVALID
-static instruction insReverse(instruction ins);
-
 //  For the given 'datasize' and 'elemsize' returns the insOpts that specifies the vector register arrangement
 static insOpts optMakeArrangement(emitAttr datasize, emitAttr elemsize);
-
 //    For the given 'datasize' and 'opt' returns true if it specifies a valid vector register arrangement
 static bool isValidArrangement(emitAttr datasize, insOpts opt);
 
-// Expands an option that has different size operands (INS_OPTS_*_TO_*) into a pair of scalable options where
-// the first describes the size of the destination operand and the second describes the size of the source operand.
-static void optExpandConversionPair(insOpts opt, insOpts& dst, insOpts& src);
-
 //  For the given 'arrangement' returns the 'datasize' specified by the vector register arrangement
 static emitAttr optGetDatasize(insOpts arrangement);
-
 //  For the given 'arrangement' returns the 'elemsize' specified by the vector register arrangement
 static emitAttr optGetElemsize(insOpts arrangement);
-
-//  For the given 'elemsize' returns the 'arrangement' when used in a SVE vector register arrangement.
-static insOpts optGetSveInsOpt(emitAttr elemsize);
-
-//  For the given 'arrangement' returns the 'elemsize' specified by the SVE vector register arrangement
-static emitAttr optGetSveElemsize(insOpts arrangement);
-
 //  For the given 'arrangement' returns the one with the element width that is double that of the 'arrangement' element.
 static insOpts optWidenElemsizeArrangement(insOpts arrangement);
-
-//  For the given SVE 'arrangement' returns the one with the element width that is double that of the 'arrangement'
-//  element.
-static insOpts optWidenSveElemsizeArrangement(insOpts arrangement);
-
-//  For the given SVE 'arrangement', return the one when reduced to a quadword vector.
-static insOpts optSveToQuadwordElemsizeArrangement(insOpts arrangement);
-
 //  For the given 'datasize' returns the one that is double that of the 'datasize'.
 static emitAttr widenDatasize(emitAttr datasize);
-
 //  For the given 'srcArrangement' returns the "widen" 'dstArrangement' specifying the destination vector register
 //  arrangement
 //  of Long Pairwise instructions. Note that destination vector elements twice as long as the source vector elements.
 static insOpts optWidenDstArrangement(insOpts srcArrangement);
-
 //  For the given 'conversion' returns the 'dstsize' specified by the conversion option
 static emitAttr optGetDstsize(insOpts conversion);
-
 //  For the given 'conversion' returns the 'srcsize' specified by the conversion option
 static emitAttr optGetSrcsize(insOpts conversion);
-
 //    For the given 'datasize', 'elemsize' and 'index' returns true, if it specifies a valid 'index'
 //    for an element of size 'elemsize' in a vector register of size 'datasize'
 static bool isValidVectorIndex(emitAttr datasize, emitAttr elemsize, ssize_t index);
-
-// For a given instruction 'ins' which contains a register lists returns a
-// number of consecutive SIMD registers the instruction loads to/store from.
-static unsigned insGetRegisterListSize(instruction ins);
-
 /************************************************************************/
 /*           Public inline informational methods                        */
 /************************************************************************/
@@ -1161,17 +622,8 @@ static bool canEncodeLoadOrStorePairOffset(INT64 imm, emitAttr size);
 // true if 'imm' can use the left shifted by 12 bits encoding
 static bool canEncodeWithShiftImmBy12(INT64 imm);
 
-// Normalize the 'imm' so that the upper bits, as defined by 'size' are zero
-static INT64 normalizeImm64(INT64 imm, emitAttr size);
-
 // true if 'imm' can be encoded using a 'bitmask immediate', also returns the encoding if wbBMI is non-null
 static bool canEncodeBitMaskImm(INT64 imm, emitAttr size, emitter::bitMaskImm* wbBMI = nullptr);
-
-// true if 'imm' can be encoded using a 'halfword immediate', also returns the encoding if wbHWI is non-null
-static bool canEncodeHalfwordImm(INT64 imm, emitAttr size, emitter::halfwordImm* wbHWI = nullptr);
-
-// true if 'imm' can be encoded using a 'byteShifted immediate', also returns the encoding if wbBSI is non-null
-static bool canEncodeByteShiftedImm(INT64 imm, emitAttr size, bool allow_MSL, emitter::byteShiftedImm* wbBSI = nullptr);
 
 // true if 'immDbl' can be encoded using a 'float immediate', also returns the encoding if wbFPI is non-null
 static bool canEncodeFloatImm8(double immDbl, emitter::floatImm8* wbFPI = nullptr);
@@ -1246,11 +698,6 @@ inline static bool isValidVectorElemsizeFloat(emitAttr size)
     return (size == EA_8BYTE) || (size == EA_4BYTE);
 }
 
-inline static bool isValidVectorElemsizeSveFloat(emitAttr size)
-{
-    return (size == EA_8BYTE) || (size == EA_4BYTE) || (size == EA_2BYTE);
-}
-
 inline static bool isValidVectorElemsizeWidening(emitAttr size)
 {
     return (size == EA_4BYTE) || (size == EA_2BYTE) || (size == EA_1BYTE);
@@ -1306,7 +753,6 @@ static uint8_t calcRXB(regNumber v1, regNumber v2 = REG_V0,
     if (((unsigned)v4 - (unsigned)REG_V0) >= 16) rxb |= 0x01;
     return rxb;
 }
-
 
 inline static bool isEvenRegister(regNumber reg)
 {
@@ -1513,7 +959,6 @@ inline static bool insScalableOptsWithVectorLength(insScalableOpts sopt)
 static bool isValidImmCond(ssize_t imm);
 static bool isValidImmCondFlags(ssize_t imm);
 static bool isValidImmCondFlagsImm5(ssize_t imm);
-
 // Computes page "delta" between two addresses
 inline static ssize_t computeRelPageAddr(size_t dstAddr, size_t srcAddr)
 {
@@ -1535,11 +980,7 @@ void emitIns(instruction ins);
 
 void emitIns_I(instruction ins, emitAttr attr, ssize_t imm);
 
-void emitInsSve_I(instruction ins, emitAttr attr, ssize_t imm);
-
 void emitIns_R(instruction ins, emitAttr attr, regNumber reg, insOpts opt = INS_OPTS_NONE);
-
-void emitInsSve_R(instruction ins, emitAttr attr, regNumber reg, insOpts opt = INS_OPTS_NONE);
 
 void emitIns_R_I(instruction     ins,
                  emitAttr        attr,
@@ -1548,21 +989,6 @@ void emitIns_R_I(instruction     ins,
                  insOpts         opt  = INS_OPTS_NONE,
                  insScalableOpts sopt = INS_SCALABLE_OPTS_NONE DEBUGARG(size_t targetHandle = 0)
                      DEBUGARG(GenTreeFlags gtFlags = GTF_EMPTY));
-void emitIns_Add_Add_Tls_Reloc(emitAttr    attr,
-                               regNumber   targetReg,
-                               regNumber   reg,
-                               ssize_t imm DEBUGARG(GenTreeFlags gtFlags = GTF_EMPTY));
-
-void emitInsSve_R_I(instruction     ins,
-                    emitAttr        attr,
-                    regNumber       reg,
-                    ssize_t         imm,
-                    insOpts         opt  = INS_OPTS_NONE,
-                    insScalableOpts sopt = INS_SCALABLE_OPTS_NONE);
-
-void emitIns_R_F(instruction ins, emitAttr attr, regNumber reg, double immDbl, insOpts opt = INS_OPTS_NONE);
-
-void emitInsSve_R_F(instruction ins, emitAttr attr, regNumber reg, double immDbl, insOpts opt = INS_OPTS_NONE);
 
 void emitIns_Mov(
     instruction ins, emitAttr attr, regNumber dstReg, regNumber srcReg, bool canSkip, insOpts opt = INS_OPTS_NONE);
@@ -1573,13 +999,6 @@ void emitIns_R_R(instruction     ins,
                  regNumber       reg2,
                  insOpts         opt  = INS_OPTS_NONE,
                  insScalableOpts sopt = INS_SCALABLE_OPTS_NONE);
-
-void emitInsSve_R_R(instruction     ins,
-                    emitAttr        attr,
-                    regNumber       reg1,
-                    regNumber       reg2,
-                    insOpts         opt  = INS_OPTS_NONE,
-                    insScalableOpts sopt = INS_SCALABLE_OPTS_NONE);
 
 void emitIns_R_R(instruction ins, emitAttr attr, regNumber reg1, regNumber reg2, insFlags flags)
 {
@@ -1594,9 +1013,6 @@ void emitIns_R_I_I(instruction ins,
                    insOpts opt = INS_OPTS_NONE DEBUGARG(size_t targetHandle = 0)
                        DEBUGARG(GenTreeFlags gtFlags = GTF_EMPTY));
 
-void emitInsSve_R_I_I(
-    instruction ins, emitAttr attr, regNumber reg1, ssize_t imm1, ssize_t imm2, insOpts opt = INS_OPTS_NONE);
-
 void emitIns_R_R_I(instruction     ins,
                    emitAttr        attr,
                    regNumber       reg1,
@@ -1604,20 +1020,6 @@ void emitIns_R_R_I(instruction     ins,
                    ssize_t         imm,
                    insOpts         opt  = INS_OPTS_NONE,
                    insScalableOpts sopt = INS_SCALABLE_OPTS_NONE);
-
-void emitInsSve_R_R_I(instruction     ins,
-                      emitAttr        attr,
-                      regNumber       reg1,
-                      regNumber       reg2,
-                      ssize_t         imm,
-                      insOpts         opt  = INS_OPTS_NONE,
-                      insScalableOpts sopt = INS_SCALABLE_OPTS_NONE);
-
-void emitIns_R_R_F(
-    instruction ins, emitAttr attr, regNumber reg1, regNumber reg2, double immDbl, insOpts opt = INS_OPTS_NONE);
-
-void emitInsSve_R_R_F(
-    instruction ins, emitAttr attr, regNumber reg1, regNumber reg2, double immDbl, insOpts opt = INS_OPTS_NONE);
 
 // Checks for a large immediate that needs a second instruction
 void emitIns_R_R_Imm(instruction ins, emitAttr attr, regNumber reg1, regNumber reg2, ssize_t imm);
@@ -1630,14 +1032,6 @@ void emitIns_R_R_R(instruction     ins,
                    insOpts         opt  = INS_OPTS_NONE,
                    insScalableOpts sopt = INS_SCALABLE_OPTS_NONE);
 
-void emitInsSve_R_R_R(instruction     ins,
-                      emitAttr        attr,
-                      regNumber       reg1,
-                      regNumber       reg2,
-                      regNumber       reg3,
-                      insOpts         opt  = INS_OPTS_NONE,
-                      insScalableOpts sopt = INS_SCALABLE_OPTS_NONE);
-
 void emitIns_R_R_R_I(instruction     ins,
                      emitAttr        attr,
                      regNumber       reg1,
@@ -1648,118 +1042,15 @@ void emitIns_R_R_R_I(instruction     ins,
                      emitAttr        attrReg2 = EA_UNKNOWN,
                      insScalableOpts sopt     = INS_SCALABLE_OPTS_NONE);
 
-void emitInsSve_R_R_R_I(instruction     ins,
-                        emitAttr        attr,
-                        regNumber       reg1,
-                        regNumber       reg2,
-                        regNumber       reg3,
-                        ssize_t         imm,
-                        insOpts         opt  = INS_OPTS_NONE,
-                        insScalableOpts sopt = INS_SCALABLE_OPTS_NONE);
-
-void emitIns_R_R_R_I_I(instruction ins,
-                       emitAttr    attr,
-                       regNumber   reg1,
-                       regNumber   reg2,
-                       regNumber   reg3,
-                       ssize_t     imm1,
-                       ssize_t     imm2,
-                       insOpts     opt);
-
-void emitInsSve_R_R_R_I_I(instruction ins,
-                          emitAttr    attr,
-                          regNumber   reg1,
-                          regNumber   reg2,
-                          regNumber   reg3,
-                          ssize_t     imm1,
-                          ssize_t     imm2,
-                          insOpts     opt);
-
-void emitIns_R_R_R_Ext(instruction ins,
-                       emitAttr    attr,
-                       regNumber   reg1,
-                       regNumber   reg2,
-                       regNumber   reg3,
-                       insOpts     opt         = INS_OPTS_NONE,
-                       int         shiftAmount = -1);
-
 void emitIns_R_R_I_I(
     instruction ins, emitAttr attr, regNumber reg1, regNumber reg2, int imm1, int imm2, insOpts opt = INS_OPTS_NONE);
 
-void emitIns_R_R_R_R(instruction     ins,
-                     emitAttr        attr,
-                     regNumber       reg1,
-                     regNumber       reg2,
-                     regNumber       reg3,
-                     regNumber       reg4,
-                     insOpts         opt  = INS_OPTS_NONE,
-                     insScalableOpts sopt = INS_SCALABLE_OPTS_NONE);
-
-void emitInsSve_R_R_R_R(instruction     ins,
-                        emitAttr        attr,
-                        regNumber       reg1,
-                        regNumber       reg2,
-                        regNumber       reg3,
-                        regNumber       reg4,
-                        insOpts         opt  = INS_OPTS_NONE,
-                        insScalableOpts sopt = INS_SCALABLE_OPTS_NONE);
-
-void emitIns_R_R_R_R_I(instruction ins,
-                       emitAttr    attr,
-                       regNumber   reg1,
-                       regNumber   reg2,
-                       regNumber   reg3,
-                       regNumber   reg4,
-                       ssize_t     imm,
-                       insOpts     opt = INS_OPTS_NONE);
-
 /*
-void emitInsSve_R_R_R_R_I(instruction ins,
-                          emitAttr    attr,
-                          regNumber   reg1,
-                          regNumber   reg2,
-                          regNumber   reg3,
-                          regNumber   reg4,
-                          ssize_t     imm,
-                          insOpts     opt = INS_OPTS_NONE);
 */
 
 void emitIns_R_COND(instruction ins, emitAttr attr, regNumber reg, insCond cond);
 
-void emitIns_R_R_COND(instruction ins, emitAttr attr, regNumber reg1, regNumber reg2, insCond cond);
-
-void emitIns_R_R_R_COND(instruction ins, emitAttr attr, regNumber reg1, regNumber reg2, regNumber reg3, insCond cond);
-
-void emitIns_R_R_FLAGS_COND(
-    instruction ins, emitAttr attr, regNumber reg1, regNumber reg2, insCflags flags, insCond cond);
-
-void emitIns_R_I_FLAGS_COND(instruction ins, emitAttr attr, regNumber reg1, ssize_t imm, insCflags flags, insCond cond);
-
-void emitIns_R_PATTERN(
-    instruction ins, emitAttr attr, regNumber reg1, insOpts opt, insSvePattern pattern = SVE_PATTERN_ALL);
-
-void emitIns_R_PATTERN_I(
-    instruction ins, emitAttr attr, regNumber reg1, insSvePattern pattern, ssize_t imm, insOpts opt = INS_OPTS_NONE);
-
-void emitIns_PRFOP_R_R_R(instruction     ins,
-                         emitAttr        attr,
-                         insSvePrfop     prfop,
-                         regNumber       reg1,
-                         regNumber       reg2,
-                         regNumber       reg3,
-                         insOpts         opt  = INS_OPTS_NONE,
-                         insScalableOpts sopt = INS_SCALABLE_OPTS_NONE);
-
-void emitIns_PRFOP_R_R_I(instruction ins,
-                         emitAttr    attr,
-                         insSvePrfop prfop,
-                         regNumber   reg1,
-                         regNumber   reg2,
-                         int         imm,
-                         insOpts     opt = INS_OPTS_NONE);
-
 void emitIns_BARR(instruction ins, insBarrier barrier);
-
 void emitIns_C(instruction ins, emitAttr attr, CORINFO_FIELD_HANDLE fdlHnd, int offs);
 
 // Emit SS-format instruction: opc(8)|L(8)|B1(4)|D1(12)|B2(4)|D2(12)
@@ -1774,27 +1065,11 @@ void emitIns_S_R(instruction ins, emitAttr attr, regNumber ireg, int varx, int o
 void emitIns_S_S_R_R(
     instruction ins, emitAttr attr, emitAttr attr2, regNumber ireg, regNumber ireg2, int varx, int offs);
 
-void emitIns_R_R_R_I_LdStPair(instruction ins,
-                              emitAttr    attr,
-                              emitAttr    attr2,
-                              regNumber   reg1,
-                              regNumber   reg2,
-                              regNumber   reg3,
-                              ssize_t     imm,
-                              int         varx1 = -1,
-                              int         varx2 = -1,
-                              int         offs1 = -1,
-                              int         offs2 = -1 DEBUG_ARG(unsigned var1RefsOffs = BAD_IL_OFFSET)
-                                              DEBUG_ARG(unsigned var2RefsOffs = BAD_IL_OFFSET));
-
 void emitIns_R_S(instruction ins, emitAttr attr, regNumber ireg, int varx, int offs);
 
 // RSY-format instruction: R1 (dst), R3 (src), B2 (baseReg / shiftReg), D2 (displacement / imm shift)
 void emitIns_R_R_S(
     instruction ins, emitAttr attr, regNumber reg1, regNumber reg2, int varx, int offs);
-
-void emitIns_R_R_S_S(
-    instruction ins, emitAttr attr, emitAttr attr2, regNumber ireg, regNumber ireg2, int varx, int offs);
 
 void emitIns_S_I(instruction ins, emitAttr attr, int varx, int offs, int val);
 
@@ -1810,22 +1085,7 @@ void emitIns_R_L(instruction ins, emitAttr attr, BasicBlock* dst, regNumber reg)
 void emitIns_R_D(instruction ins, emitAttr attr, unsigned offs, regNumber reg);
 
 void emitIns_J_R(instruction ins, emitAttr attr, BasicBlock* dst, regNumber reg);
-
-void emitIns_J_R_I(instruction ins, emitAttr attr, BasicBlock* dst, regNumber reg, int imm);
-
-void emitIns_I_AR(instruction ins, emitAttr attr, int val, regNumber reg, int offs);
-
 void emitIns_R_AR(instruction ins, emitAttr attr, regNumber ireg, regNumber reg, int offs);
-
-void emitIns_Adrp_Ldr_Add(emitAttr     attr,
-                          regNumber    reg1,
-                          regNumber    reg2,
-                          ssize_t addr DEBUGARG(size_t targetHandle = 0) DEBUGARG(GenTreeFlags gtFlags = GTF_EMPTY));
-
-void emitIns_R_AI(instruction  ins,
-                  emitAttr     attr,
-                  regNumber    ireg,
-                  ssize_t disp DEBUGARG(size_t targetHandle = 0) DEBUGARG(GenTreeFlags gtFlags = GTF_EMPTY));
 
 void emitIns_AR_R(instruction ins, emitAttr attr, regNumber ireg, regNumber reg, int offs);
 
