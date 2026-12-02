@@ -4290,6 +4290,13 @@ GenTree* Compiler::impIntrinsic(CORINFO_CLASS_HANDLE    clsHnd,
 
             case NI_System_Math_Max:
             {
+#if defined(TARGET_S390X)
+                if (IsTargetIntrinsic(ni))
+                {
+                    retNode = impMathIntrinsic(method, sig R2RARG(entryPoint), callType, ni, tailCall);
+                    break;
+                }
+#endif
                 const bool isMax       = true;
                 const bool isMagnitude = false;
                 const bool isNumber    = false;
@@ -4300,6 +4307,13 @@ GenTree* Compiler::impIntrinsic(CORINFO_CLASS_HANDLE    clsHnd,
 
             case NI_System_Math_Min:
             {
+#if defined(TARGET_S390X)
+                if (IsTargetIntrinsic(ni))
+                {
+                    retNode = impMathIntrinsic(method, sig R2RARG(entryPoint), callType, ni, tailCall);
+                    break;
+                }
+#endif
                 const bool isMax       = false;
                 const bool isMagnitude = false;
                 const bool isNumber    = false;
@@ -4350,6 +4364,13 @@ GenTree* Compiler::impIntrinsic(CORINFO_CLASS_HANDLE    clsHnd,
 
             case NI_System_Math_MaxNumber:
             {
+#if defined(TARGET_S390X)
+                if (IsTargetIntrinsic(ni))
+                {
+                    retNode = impMathIntrinsic(method, sig R2RARG(entryPoint), callType, ni, tailCall);
+                    break;
+                }
+#endif
                 const bool isMax       = true;
                 const bool isMagnitude = false;
                 const bool isNumber    = true;
@@ -4360,6 +4381,13 @@ GenTree* Compiler::impIntrinsic(CORINFO_CLASS_HANDLE    clsHnd,
 
             case NI_System_Math_MinNumber:
             {
+#if defined(TARGET_S390X)
+                if (IsTargetIntrinsic(ni))
+                {
+                    retNode = impMathIntrinsic(method, sig R2RARG(entryPoint), callType, ni, tailCall);
+                    break;
+                }
+#endif
                 const bool isMax       = false;
                 const bool isMagnitude = false;
                 const bool isNumber    = true;
@@ -7763,6 +7791,27 @@ bool Compiler::IsTargetIntrinsic(NamedIntrinsic intrinsicName)
 
         case NI_System_Math_MultiplyAddEstimate:
         case NI_System_Math_ReciprocalEstimate:
+            return true;
+
+        default:
+            return false;
+    }
+#elif defined(TARGET_S390X)
+    switch (intrinsicName)
+    {
+        case NI_System_Math_Abs:
+        case NI_System_Math_Ceiling:
+        case NI_System_Math_Floor:
+        case NI_System_Math_Max:
+        case NI_System_Math_MaxNumber:
+        case NI_System_Math_Min:
+        case NI_System_Math_MinNumber:
+        case NI_System_Math_MultiplyAddEstimate:
+        case NI_System_Math_ReciprocalEstimate:
+        case NI_System_Math_ReciprocalSqrtEstimate:
+        case NI_System_Math_Round:
+        case NI_System_Math_Sqrt:
+        case NI_System_Math_Truncate:
             return true;
 
         default:
