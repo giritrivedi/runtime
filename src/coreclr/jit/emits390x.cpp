@@ -10783,8 +10783,16 @@ size_t emitter::emitOutputInstr(insGroup* ig, instrDesc* id, BYTE** dp)
         case INS_sllk:
         case INS_sllg:
             op = emitInsCode(ins, fmt);
-            imm = emitGetInsSC(id);
-            S390_RSY_a(dst, op, id->idReg1(), id->idReg2(), REG_R0, imm & 0x3f);
+            imm = emitGetInsSC(id) & 0x3f;
+            assert(isValidSimm<20>(imm));
+            if (!id->idIsSmallDsc())
+            {
+                S390_RSY_a(dst, op, id->idReg1(), id->idReg2(), id->idReg3(), imm);
+            }
+            else
+            {
+                S390_RSY_a(dst, op, id->idReg1(), id->idReg2(), REG_R0, imm);
+            }
             break;
 
         case INS_nilf:

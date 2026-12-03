@@ -1668,12 +1668,16 @@ void CodeGen::genCodeForIndexAddr(GenTreeIndexAddr* node)
     const regNumber tmpReg = internalRegisters.Extract(node);
     regNumber indexReg = index->GetRegNum();
 
-    DWORD scale;
-    BitScanForward(&scale, node->gtElemSize);
+    DWORD scale = 0;
+    if (isPow2(node->gtElemSize))
+    {
+        BitScanForward(&scale, node->gtElemSize);
+    }
+
     // Generate the bounds check if necessary.
     if (node->IsBoundsChecked())
     {
-        GetEmitter()->emitIns_R_R_I(INS_l, EA_4BYTE, tmpReg, base->GetRegNum(), node->gtLenOffset);
+        GetEmitter()->emitIns_R_R_I(INS_llgf, EA_4BYTE, tmpReg, base->GetRegNum(), node->gtLenOffset);
         if (index->TypeIs(TYP_I_IMPL))
         {
             GetEmitter()->emitIns_R_R(INS_clgr, EA_8BYTE, indexReg, tmpReg);
@@ -1687,18 +1691,20 @@ void CodeGen::genCodeForIndexAddr(GenTreeIndexAddr* node)
 
     if (!index->TypeIs(TYP_I_IMPL))
     {
-       GetEmitter()->emitIns_R_R(INS_lgfr, EA_8BYTE, tmpReg, indexReg);
-       indexReg = tmpReg;
+        GetEmitter()->emitIns_R_R(INS_llgfr, EA_8BYTE, tmpReg, indexReg);
+        indexReg = tmpReg;
     }
-    if (scale == 0)
+    if (!isPow2(node->gtElemSize))
     {
-        GetEmitter()->emitIns_R_R_R(INS_agrk, EA_PTRSIZE, node->GetRegNum(), base->GetRegNum(), indexReg);
+        if (indexReg != tmpReg)
+        {
+            GetEmitter()->emitIns_R_R(INS_lgr, EA_8BYTE, tmpReg, indexReg);
+            indexReg = tmpReg;
+        }
+        GetEmitter()->emitIns_R_R_I(INS_msgfi, EA_8BYTE, tmpReg, tmpReg, (ssize_t)node->gtElemSize);
     }
-    else
-    {
-        GetEmitter()->emitIns_R_R_R_I(INS_sllg, EA_PTRSIZE, tmpReg, indexReg, REG_R0, (int)scale);
-        GetEmitter()->emitIns_R_R_R(INS_agrk, EA_PTRSIZE, node->GetRegNum(), base->GetRegNum(), tmpReg);
-    }
+
+    genScaledAdd(emitActualTypeSize(node), node->GetRegNum(), base->GetRegNum(), indexReg, scale);
 
     if (node->gtElemOffset != 0)
     {
