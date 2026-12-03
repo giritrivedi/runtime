@@ -3673,10 +3673,7 @@ void CodeGen::genIntCastOverflowCheck(GenTreeCast* cast, const GenIntCastDesc& d
         {
             // Value must fit in [0, 0x7FFFFFFF].
             // Shift right by 31 — if any of the upper 33 bits are set, overflow.
-            
-            regNumber tmpReg = internalRegisters.Extract(cast);
-            GetEmitter()->emitIns_R_R_I(INS_srlg, EA_8BYTE, tmpReg, reg, 31);
-            GetEmitter()->emitIns_R_R(INS_ltgr, EA_8BYTE, tmpReg, tmpReg);
+            GetEmitter()->emitIns_R_I(INS_clgfi, 8, reg, 0x7FFFFFFF);
             genJumpToThrowHlpBlk(EJ_ne, SCK_OVERFLOW);
         }
         break;
