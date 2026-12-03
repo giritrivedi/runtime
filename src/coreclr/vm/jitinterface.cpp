@@ -12550,21 +12550,12 @@ CorJitResult invokeCompileMethodHelper(EEJitManager *jitMgr,
 
     if (FAILED(ret) && jitMgr->m_jit)
     {
-        EX_TRY
-	{
-		ret = CompileMethodWithEtwWrapper(jitMgr,
+        ret = CompileMethodWithEtwWrapper(jitMgr,
                                           comp,
                                           info,
                                           CORJIT_FLAGS::CORJIT_FLAG_CALL_GETJITFLAGS,
                                           nativeEntry,
                                           nativeSizeOfCode);
-        }
-	EX_CATCH
-	{
-		interpreterFallback = false;
-         //       forceInterpreter = true;
-        }
-	EX_END_CATCH(SwallowAllExceptions)
     }
 
     if (interpreterFallback == true)
