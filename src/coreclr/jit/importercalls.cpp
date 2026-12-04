@@ -4344,6 +4344,13 @@ GenTree* Compiler::impIntrinsic(CORINFO_CLASS_HANDLE    clsHnd,
 
             case NI_System_Math_MaxMagnitudeNumber:
             {
+#if defined(TARGET_S390X)
+                if (IsTargetIntrinsic(ni))
+                {
+                    retNode = impMathIntrinsic(method, sig R2RARG(entryPoint), callType, ni, tailCall);
+                    break;
+                }
+#endif
                 const bool isMax       = true;
                 const bool isMagnitude = true;
                 const bool isNumber    = true;
@@ -4354,6 +4361,13 @@ GenTree* Compiler::impIntrinsic(CORINFO_CLASS_HANDLE    clsHnd,
 
             case NI_System_Math_MinMagnitudeNumber:
             {
+#if defined(TARGET_S390X)
+                if (IsTargetIntrinsic(ni))
+                {
+                    retNode = impMathIntrinsic(method, sig R2RARG(entryPoint), callType, ni, tailCall);
+                    break;
+                }
+#endif
                 const bool isMax       = false;
                 const bool isMagnitude = true;
                 const bool isNumber    = true;
@@ -7803,8 +7817,10 @@ bool Compiler::IsTargetIntrinsic(NamedIntrinsic intrinsicName)
         case NI_System_Math_Ceiling:
         case NI_System_Math_Floor:
         case NI_System_Math_Max:
+        case NI_System_Math_MaxMagnitudeNumber:
         case NI_System_Math_MaxNumber:
         case NI_System_Math_Min:
+        case NI_System_Math_MinMagnitudeNumber:
         case NI_System_Math_MinNumber:
         case NI_System_Math_MultiplyAddEstimate:
         case NI_System_Math_ReciprocalEstimate:

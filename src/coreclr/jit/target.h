@@ -206,9 +206,7 @@ enum _regNumber_enum : unsigned
 
     REG_COUNT,
     REG_NA           = REG_COUNT,
-    // fpc has no mask bit, so it is not a register the allocator can clear
-    ACTUAL_REG_COUNT = REG_FPC
-
+    ACTUAL_REG_COUNT = REG_COUNT - 1 // everything but REG_STK (only real regs)
 };
 
 enum _regMask_enum : uint64_t

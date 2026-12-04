@@ -5752,6 +5752,20 @@ void emitter::emitIns_R_R_R(instruction     ins,
             break;
 #endif
 
+        case INS_wfasb:
+        case INS_wfadb:
+        case INS_wfssb:
+        case INS_wfsdb:
+        case INS_wfmsb:
+        case INS_wfmdb:
+        case INS_wfdsb:
+        case INS_wfddb:
+            assert(isVectorRegister(reg1));
+            assert(isVectorRegister(reg2));
+            assert(isVectorRegister(reg3));
+            fmt = IF_DV_3A;
+            break;
+
         case INS_nrk:
         case INS_ngrk:
         case INS_ork:
@@ -10312,8 +10326,10 @@ size_t emitter::emitOutputInstr(insGroup* ig, instrDesc* id, BYTE** dp)
         case INS_vlr:
         {
             op = emitInsCode(INS_vlr, fmt);
-            unsigned v1 = (id->idReg1() - REG_V0) & 0xf;
-            unsigned v2 = (id->idReg2() - REG_V0) & 0xf;
+            unsigned v1 = id->idReg1() - REG_V0;
+            unsigned v2 = id->idReg2() - REG_V0;
+            assert(v1 <= 31);
+            assert(v2 <= 31);
             uint8_t rxb = calcRXB(id->idReg1(), id->idReg2());
             S390_VRR_a(dst, op, v1, v2, 0, 0, 0, rxb);
             break;
@@ -10556,8 +10572,10 @@ size_t emitter::emitOutputInstr(insGroup* ig, instrDesc* id, BYTE** dp)
             op  = emitInsCode(ins, fmt);
             imm = emitGetInsSC(id);
             assert((imm >= 0) && (imm <= 7));
-            unsigned r1 = (id->idReg1() - REG_V0) & 0xf;
-            unsigned r2 = (id->idReg2() - REG_V0) & 0xf;
+            unsigned r1 = id->idReg1() - REG_V0;
+            unsigned r2 = id->idReg2() - REG_V0;
+            assert(r1 <= 15);
+            assert(r2 <= 15);
             dst += emitOutputLong(dst, (op << 16) | ((unsigned)imm << 12) | (4u << 8) | (r1 << 4) | r2);
             break;
         }
@@ -10585,35 +10603,34 @@ size_t emitter::emitOutputInstr(insGroup* ig, instrDesc* id, BYTE** dp)
         case INS_wfssb:
         case INS_wfmsb:
         case INS_wfdsb:
-        {
-            op = emitInsCode(ins, fmt);
-            unsigned v1 = (id->idReg1() - REG_V0) & 0xf;
-            unsigned v2 = (id->idReg1() - REG_V0) & 0xf;
-            unsigned v3 = (id->idReg2() - REG_V0) & 0xf;
-            uint8_t rxb = calcRXB(id->idReg1(), id->idReg1(), id->idReg2());
-            S390_VRR_c(dst, op, v1, v2, v3, 0, 8, 2, rxb);
-            break;
-        }
-        
         case INS_wfadb:
         case INS_wfsdb:
         case INS_wfmdb:
         case INS_wfddb:
         {
             op = emitInsCode(ins, fmt);
-            unsigned v1 = (id->idReg1() - REG_V0) & 0xf;
-            unsigned v2 = (id->idReg1() - REG_V0) & 0xf;
-            unsigned v3 = (id->idReg2() - REG_V0) & 0xf;
-            uint8_t rxb = calcRXB(id->idReg1(), id->idReg1(), id->idReg2());
-            S390_VRR_c(dst, op, v1, v2, v3, 0, 8, 3, rxb);
+            regNumber r1 = id->idReg1();
+            regNumber r2 = (fmt == IF_DV_3A) ? id->idReg2() : id->idReg1();
+            regNumber r3 = (fmt == IF_DV_3A) ? id->idReg3() : id->idReg2();
+            unsigned v1 = r1 - REG_V0;
+            unsigned v2 = r2 - REG_V0;
+            unsigned v3 = r3 - REG_V0;
+            assert(v1 <= 31);
+            assert(v2 <= 31);
+            assert(v3 <= 31);
+            uint8_t rxb = calcRXB(r1, r2, r3);
+            unsigned m4 = ((ins == INS_wfasb) || (ins == INS_wfssb) || (ins == INS_wfmsb) || (ins == INS_wfdsb)) ? 2 : 3;
+            S390_VRR_c(dst, op, v1, v2, v3, 0, 8, m4, rxb);
             break;
         }
         
         case INS_wfcsb:
         {
             op = emitInsCode(ins, fmt);
-            unsigned v1 = (id->idReg1() - REG_V0) & 0xf;
-            unsigned v2 = (id->idReg2() - REG_V0) & 0xf;
+            unsigned v1 = id->idReg1() - REG_V0;
+            unsigned v2 = id->idReg2() - REG_V0;
+            assert(v1 <= 31);
+            assert(v2 <= 31);
             uint8_t rxb = calcRXB(id->idReg1(), id->idReg2());
             S390_VRR_a(dst, op, v1, v2, 0, 0, 2, rxb);
             break;
@@ -10622,8 +10639,10 @@ size_t emitter::emitOutputInstr(insGroup* ig, instrDesc* id, BYTE** dp)
         case INS_wfcdb:
         {
             op = emitInsCode(ins, fmt);
-            unsigned v1 = (id->idReg1() - REG_V0) & 0xf;
-            unsigned v2 = (id->idReg2() - REG_V0) & 0xf;
+            unsigned v1 = id->idReg1() - REG_V0;
+            unsigned v2 = id->idReg2() - REG_V0;
+            assert(v1 <= 31);
+            assert(v2 <= 31);
             uint8_t rxb = calcRXB(id->idReg1(), id->idReg2());
             S390_VRR_a(dst, op, v1, v2, 0, 0, 3, rxb);
             break;
@@ -10632,8 +10651,10 @@ size_t emitter::emitOutputInstr(insGroup* ig, instrDesc* id, BYTE** dp)
         case INS_wflcsb:
         {
             op = emitInsCode(ins, fmt);
-            unsigned v1 = (id->idReg1() - REG_V0) & 0xf;
-            unsigned v2 = (id->idReg2() - REG_V0) & 0xf;
+            unsigned v1 = id->idReg1() - REG_V0;
+            unsigned v2 = id->idReg2() - REG_V0;
+            assert(v1 <= 31);
+            assert(v2 <= 31);
             uint8_t rxb = calcRXB(id->idReg1(), id->idReg2());
             S390_VRR_a(dst, op, v1, v2, 0, 8, 2, rxb);
             break;
@@ -10642,8 +10663,10 @@ size_t emitter::emitOutputInstr(insGroup* ig, instrDesc* id, BYTE** dp)
         case INS_wflcdb:
         {
             op = emitInsCode(ins, fmt);
-            unsigned v1 = (id->idReg1() - REG_V0) & 0xf;
-            unsigned v2 = (id->idReg2() - REG_V0) & 0xf;
+            unsigned v1 = id->idReg1() - REG_V0;
+            unsigned v2 = id->idReg2() - REG_V0;
+            assert(v1 <= 31);
+            assert(v2 <= 31);
             uint8_t rxb = calcRXB(id->idReg1(), id->idReg2());
             S390_VRR_a(dst, op, v1, v2, 0, 8, 3, rxb);
             break;
@@ -10654,8 +10677,10 @@ size_t emitter::emitOutputInstr(insGroup* ig, instrDesc* id, BYTE** dp)
         {
             // load positive. m4=2, m5=8, m3=2 (float) or 3 (double).
             op = emitInsCode(ins, fmt);
-            unsigned v1 = (id->idReg1() - REG_V0) & 0xf;
-            unsigned v2 = (id->idReg2() - REG_V0) & 0xf;
+            unsigned v1 = id->idReg1() - REG_V0;
+            unsigned v2 = id->idReg2() - REG_V0;
+            assert(v1 <= 31);
+            assert(v2 <= 31);
             uint8_t rxb = calcRXB(id->idReg1(), id->idReg2());
             unsigned m3 = (ins == INS_wflpsb) ? 2 : 3;
             S390_VRR_a(dst, op, v1, v2, 2, 8, m3, rxb);
@@ -10669,8 +10694,10 @@ size_t emitter::emitOutputInstr(insGroup* ig, instrDesc* id, BYTE** dp)
             op  = emitInsCode(ins, fmt);
             imm = emitGetInsSC(id);
             assert((imm >= 0) && (imm <= 7));
-            unsigned v1 = (id->idReg1() - REG_V0) & 0xf;
-            unsigned v2 = (id->idReg2() - REG_V0) & 0xf;
+            unsigned v1 = id->idReg1() - REG_V0;
+            unsigned v2 = id->idReg2() - REG_V0;
+            assert(v1 <= 31);
+            assert(v2 <= 31);
             uint8_t rxb = calcRXB(id->idReg1(), id->idReg2());
             unsigned m3 = (ins == INS_wfisb) ? 2 : 3;
             S390_VRR_a(dst, op, v1, v2, (unsigned)imm, 8, m3, rxb);
@@ -10682,13 +10709,16 @@ size_t emitter::emitOutputInstr(insGroup* ig, instrDesc* id, BYTE** dp)
         case INS_wfminsb:
         case INS_wfmindb:
         {
-            // m6: 0 = MaxNum, 1 = Math.Max/Min. m5=8, m4=2/3.
+            // m6: 0 = MaxNum, 1 = Math.Max/Min, 8 = MagnitudeNumber. m5=8, m4=2/3.
             op  = emitInsCode(ins, fmt);
             imm = emitGetInsSC(id);
-            assert((imm == 0) || (imm == 1));
-            unsigned v1 = (id->idReg1() - REG_V0) & 0xf;
-            unsigned v2 = (id->idReg2() - REG_V0) & 0xf;
-            unsigned v3 = (id->idReg3() - REG_V0) & 0xf;
+            assert((imm == 0) || (imm == 1) || (imm == 8));
+            unsigned v1 = id->idReg1() - REG_V0;
+            unsigned v2 = id->idReg2() - REG_V0;
+            unsigned v3 = id->idReg3() - REG_V0;
+            assert(v1 <= 31);
+            assert(v2 <= 31);
+            assert(v3 <= 31);
             uint8_t rxb = calcRXB(id->idReg1(), id->idReg2(), id->idReg3());
             unsigned m4 = ((ins == INS_wfmaxsb) || (ins == INS_wfminsb)) ? 2 : 3;
             S390_VRR_c(dst, op, v1, v2, v3, (unsigned)imm, 8, m4, rxb);
@@ -10698,8 +10728,10 @@ size_t emitter::emitOutputInstr(insGroup* ig, instrDesc* id, BYTE** dp)
         case INS_wfsqsb:
         {
             op = emitInsCode(ins, fmt);
-            uint8_t v1 = (id->idReg1() - REG_V0) & 0xf;
-            uint8_t v2 = (id->idReg2() - REG_V0) & 0xf;
+            unsigned v1 = id->idReg1() - REG_V0;
+            unsigned v2 = id->idReg2() - REG_V0;
+            assert(v1 <= 31);
+            assert(v2 <= 31);
             uint8_t rxb = calcRXB(id->idReg1(), id->idReg2());
             S390_VRR_a(dst, op, v1, v2, 0, 0, 2, rxb);
             break;
@@ -10707,8 +10739,10 @@ size_t emitter::emitOutputInstr(insGroup* ig, instrDesc* id, BYTE** dp)
         case INS_wfsqdb:
         {
             op = emitInsCode(ins, fmt);
-            uint8_t v1 = (id->idReg1() - REG_V0) & 0xf;
-            uint8_t v2 = (id->idReg2() - REG_V0) & 0xf;
+            unsigned v1 = id->idReg1() - REG_V0;
+            unsigned v2 = id->idReg2() - REG_V0;
+            assert(v1 <= 31);
+            assert(v2 <= 31);
             uint8_t rxb = calcRXB(id->idReg1(), id->idReg2());
             S390_VRR_a(dst, op, v1, v2, 0, 0, 3, rxb);
             break;
@@ -10717,7 +10751,8 @@ size_t emitter::emitOutputInstr(insGroup* ig, instrDesc* id, BYTE** dp)
         case INS_vlvgg:
         {
             op = emitInsCode(ins, fmt);
-            unsigned v1 = (id->idReg1() - REG_V0) & 0xf;
+            unsigned v1 = id->idReg1() - REG_V0;
+            assert(v1 <= 31);
             uint8_t rxb = calcRXB(id->idReg1());
             S390_VRS_b(dst, op, v1, id->idReg2(), 0, 0, 3, rxb);
             break;
@@ -10727,7 +10762,8 @@ size_t emitter::emitOutputInstr(insGroup* ig, instrDesc* id, BYTE** dp)
         {
             op = emitInsCode(ins, fmt);
             uint8_t r1 = id->idReg1();
-            uint8_t v3 = (id->idReg2() - REG_V0) & 0xf;
+            unsigned v3 = id->idReg2() - REG_V0;
+            assert(v3 <= 31);
             uint8_t rxb = calcRXB(REG_V0, REG_V0, id->idReg2());
             S390_VRS_c(dst, op, r1, v3, 0, 0, 3, rxb);
             break;
@@ -10738,7 +10774,8 @@ size_t emitter::emitOutputInstr(insGroup* ig, instrDesc* id, BYTE** dp)
         {
             op = emitInsCode(ins, fmt);
             imm = emitGetInsSC(id);
-            unsigned v1 = (id->idReg1() - REG_V0) & 0xf;
+            unsigned v1 = id->idReg1() - REG_V0;
+            assert(v1 <= 31);
             uint8_t rxb = calcRXB(id->idReg1());
             S390_VRX(dst, op, v1, 0, id->idReg2(), imm, 0, rxb);
             break;
@@ -10749,7 +10786,8 @@ size_t emitter::emitOutputInstr(insGroup* ig, instrDesc* id, BYTE** dp)
         {
             op = emitInsCode(ins, fmt);
             imm = emitGetInsSC(id);
-            unsigned v1 = (id->idReg1() - REG_V0) & 0xf;
+            unsigned v1 = id->idReg1() - REG_V0;
+            assert(v1 <= 31);
             uint8_t rxb = calcRXB(id->idReg1());
             S390_VRX(dst, op, v1, 0, id->idReg2(), imm, 0, rxb);
             break;

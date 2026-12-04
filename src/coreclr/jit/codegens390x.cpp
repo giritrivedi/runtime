@@ -994,30 +994,11 @@ static const ssize_t S390X_BFP_ROUND_TOWARD_ZERO  = 5; // Math.Truncate
 static const ssize_t S390X_BFP_ROUND_TOWARD_PINF  = 6; // Math.Ceiling
 static const ssize_t S390X_BFP_ROUND_TOWARD_MINF  = 7; // Math.Floor
 
-// wfmax/wfmin M6. 0 = MaxNum, 1 = Math.Max/Min.
-static const ssize_t S390X_FP_MINMAX_NUMBER = 0;
-static const ssize_t S390X_FP_MINMAX        = 1;
-
-static void genEmitS390xFpRound(emitter* emit, emitAttr size, regNumber dst, regNumber src, ssize_t mode)
-{
-    instruction ins = (size == EA_4BYTE) ? INS_fiebra : INS_fidbra;
-    emit->emitIns_R_R_I(ins, size, dst, src, mode);
-}
-
-static void genEmitS390xFpMinMax(
-    emitter* emit, emitAttr size, regNumber dst, regNumber op1, regNumber op2, bool isMax, bool isNumber)
-{
-    instruction ins;
-    if (size == EA_4BYTE)
-    {
-        ins = isMax ? INS_wfmaxsb : INS_wfminsb;
-    }
-    else
-    {
-        ins = isMax ? INS_wfmaxdb : INS_wfmindb;
-    }
-    emit->emitIns_R_R_R_I(ins, size, dst, op1, op2, isNumber ? S390X_FP_MINMAX_NUMBER : S390X_FP_MINMAX);
-}
+// wfmax/wfmin M6. 0 = MaxNum, 1 = Math.Max/Min. 8 = Max/MinMagnitudeNumber.
+// Max/MinMagnitude left soft: m6=9 does not return the original signed value.
+static const ssize_t S390X_FP_MINMAX_NUMBER    = 0;
+static const ssize_t S390X_FP_MINMAX           = 1;
+static const ssize_t S390X_FP_MINMAX_MAGNITUDE_NUMBER = 8;
 
 //---------------------------------------------------------------------
 // genIntrinsic - generate code for a given intrinsic
@@ -1080,7 +1061,8 @@ void CodeGen::genIntrinsic(GenTreeIntrinsic* treeNode)
             {
                 mode = S390X_BFP_ROUND_TOWARD_ZERO;
             }
-            genEmitS390xFpRound(emit, size, dstReg, srcReg, mode);
+            instruction ins = (size == EA_4BYTE) ? INS_fiebra : INS_fidbra;
+            emit->emitIns_R_R_I(ins, size, dstReg, srcReg, mode);
             break;
         }
 
@@ -1088,14 +1070,25 @@ void CodeGen::genIntrinsic(GenTreeIntrinsic* treeNode)
         case NI_System_Math_Min:
         case NI_System_Math_MaxNumber:
         case NI_System_Math_MinNumber:
+        case NI_System_Math_MaxMagnitudeNumber:
+        case NI_System_Math_MinMagnitudeNumber:
         {
             GenTree* op2 = treeNode->gtGetOp2();
             assert(op2 != nullptr);
             assert(varTypeIsFloating(srcNode));
             assert(varTypeIsFloating(op2));
-            bool isMax    = (intrinsicName == NI_System_Math_Max) || (intrinsicName == NI_System_Math_MaxNumber);
-            bool isNumber = (intrinsicName == NI_System_Math_MaxNumber) || (intrinsicName == NI_System_Math_MinNumber);
-            genEmitS390xFpMinMax(emit, size, dstReg, srcReg, op2->GetRegNum(), isMax, isNumber);
+            bool isMax = (intrinsicName == NI_System_Math_Max) || (intrinsicName == NI_System_Math_MaxNumber) ||
+                         (intrinsicName == NI_System_Math_MaxMagnitudeNumber);
+            bool isNumber = (intrinsicName == NI_System_Math_MaxNumber) || (intrinsicName == NI_System_Math_MinNumber) ||
+                            (intrinsicName == NI_System_Math_MaxMagnitudeNumber) ||
+                            (intrinsicName == NI_System_Math_MinMagnitudeNumber);
+            bool isMagNumber = (intrinsicName == NI_System_Math_MaxMagnitudeNumber) ||
+                               (intrinsicName == NI_System_Math_MinMagnitudeNumber);
+            instruction ins =
+                (size == EA_4BYTE) ? (isMax ? INS_wfmaxsb : INS_wfminsb) : (isMax ? INS_wfmaxdb : INS_wfmindb);
+            ssize_t mode = isMagNumber ? S390X_FP_MINMAX_MAGNITUDE_NUMBER
+                                       : (isNumber ? S390X_FP_MINMAX_NUMBER : S390X_FP_MINMAX);
+            emit->emitIns_R_R_R_I(ins, size, dstReg, srcReg, op2->GetRegNum(), mode);
             break;
         }
 
@@ -4448,36 +4441,39 @@ void CodeGen::genCodeForBinary(GenTreeOp* treeNode)
 
     if (varTypeIsFloating(targetType))
     {
-        // fp binary ops write the left register.
+        // 3-register vector form: result in v1, inputs in v2/v3.
         assert(!op1->isContained());
         assert(!op2->isContained());
-    
-        regNumber   left  = op1->GetRegNum();
-        regNumber   right = op2->GetRegNum();
-        emitAttr    size  = (targetType == TYP_FLOAT) ? EA_4BYTE : EA_8BYTE;
-        instruction copy  = (targetType == TYP_FLOAT) ? INS_ler : INS_ldr;
-    
-        if (targetReg == left)
+
+        regNumber left  = op1->GetRegNum();
+        regNumber right = op2->GetRegNum();
+        emitAttr  size  = (targetType == TYP_FLOAT) ? EA_4BYTE : EA_8BYTE;
+
+        instruction vins;
+        if (targetType == TYP_FLOAT)
         {
-            emit->emitIns_R_R(ins, size, targetReg, right);
-        }
-        else if (treeNode->OperIsCommutative() && (targetReg == right))
-        {
-            // dst is the right op; swap and write left
-            emit->emitIns_R_R(ins, size, targetReg, left);
-        }
-        else if (targetReg == right)
-        {
-            // non-commutative and dst is right: do op in left, then copy
-            assert(left != right);
-            emit->emitIns_R_R(ins, size, left, right);
-            emit->emitIns_R_R(copy, size, targetReg, left);
+            switch (treeNode->OperGet())
+            {
+                case GT_ADD: vins = INS_wfasb; break;
+                case GT_SUB: vins = INS_wfssb; break;
+                case GT_MUL: vins = INS_wfmsb; break;
+                case GT_DIV: vins = INS_wfdsb; break;
+                default: unreached();
+            }
         }
         else
         {
-            emit->emitIns_R_R(copy, size, targetReg, left);
-            emit->emitIns_R_R(ins, size, targetReg, right);
+            switch (treeNode->OperGet())
+            {
+                case GT_ADD: vins = INS_wfadb; break;
+                case GT_SUB: vins = INS_wfsdb; break;
+                case GT_MUL: vins = INS_wfmdb; break;
+                case GT_DIV: vins = INS_wfddb; break;
+                default: unreached();
+            }
         }
+
+        emit->emitIns_R_R_R(vins, size, targetReg, left, right);
         genProduceReg(treeNode);
         return;
     }
