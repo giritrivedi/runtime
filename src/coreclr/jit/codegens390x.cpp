@@ -22,108 +22,6 @@ XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
 #include "emit.h"
 #include "patchpointinfo.h"
 
-//------------------------------------------------------------------------
-// genStackPointerConstantAdjustment: add a specified constant value to the stack pointer.
-// No probe is done.
-//
-// Arguments:
-//    spDelta                 - the value to add to SP. Must be negative or zero.
-//    regTmp                  - an available temporary register that is used if 'spDelta' cannot be encoded by
-//                              'sub sp, sp, #spDelta' instruction.
-//                              Can be REG_NA if the caller knows for certain that 'spDelta' fits into the immediate
-//                              value range.
-//
-// Return Value:
-//    None.
-//
-void CodeGen::genStackPointerConstantAdjustment(ssize_t spDelta, regNumber regTmp)
-{
-    _ASSERTE(!"NYI");
-/*
-    assert(spDelta < 0);
-
-    // We assert that the SP change is less than one page. If it's greater, you should have called a
-    // function that does a probe, which will in turn call this function.
-    assert((target_size_t)(-spDelta) <= compiler->eeGetPageSize());
-
-#ifdef TARGET_ARM64
-    genInstrWithConstant(INS_sub, EA_PTRSIZE, REG_SPBASE, REG_SPBASE, -spDelta, regTmp);
-#else
-    genInstrWithConstant(INS_sub, EA_PTRSIZE, REG_SPBASE, REG_SPBASE, -spDelta, INS_FLAGS_DONT_CARE, regTmp);
-#endif
-*/
-}
-
-//------------------------------------------------------------------------
-// genStackPointerConstantAdjustmentWithProbe: add a specified constant value to the stack pointer,
-// and probe the stack as appropriate. Should only be called as a helper for
-// genStackPointerConstantAdjustmentLoopWithProbe.
-//
-// Arguments:
-//    spDelta                 - the value to add to SP. Must be negative or zero. If zero, the probe happens,
-//                              but the stack pointer doesn't move.
-//    regTmp                  - temporary register to use as target for probe load instruction
-//
-// Return Value:
-//    None.
-//
-void CodeGen::genStackPointerConstantAdjustmentWithProbe(ssize_t spDelta, regNumber regTmp)
-{
-    _ASSERTE(!"NYI");
-/*
-    GetEmitter()->emitIns_R_R_I(INS_ldr, EA_4BYTE, regTmp, REG_SP, 0);
-    genStackPointerConstantAdjustment(spDelta, regTmp);
-*/
-}
-
-//------------------------------------------------------------------------
-// genStackPointerConstantAdjustmentLoopWithProbe: Add a specified constant value to the stack pointer,
-// and probe the stack as appropriate. Generates one probe per page, up to the total amount required.
-// This will generate a sequence of probes in-line.
-//
-// Arguments:
-//    spDelta                 - the value to add to SP. Must be negative.
-//    regTmp                  - temporary register to use as target for probe load instruction
-//
-// Return Value:
-//    Offset in bytes from SP to last probed address.
-//
-target_ssize_t CodeGen::genStackPointerConstantAdjustmentLoopWithProbe(ssize_t spDelta, regNumber regTmp)
-{
-    _ASSERTE(!"NYI");
-/*
-    assert(spDelta < 0);
-
-    const target_size_t pageSize = compiler->eeGetPageSize();
-
-    ssize_t spRemainingDelta = spDelta;
-    do
-    {
-        ssize_t spOneDelta = -(ssize_t)min((target_size_t)-spRemainingDelta, pageSize);
-        genStackPointerConstantAdjustmentWithProbe(spOneDelta, regTmp);
-        spRemainingDelta -= spOneDelta;
-    } while (spRemainingDelta < 0);
-
-    // What offset from the final SP was the last probe? This depends on the fact that
-    // genStackPointerConstantAdjustmentWithProbe() probes first, then does "SUB SP".
-    target_size_t lastTouchDelta = (target_size_t)(-spDelta) % pageSize;
-    if ((lastTouchDelta == 0) || (lastTouchDelta + STACK_PROBE_BOUNDARY_THRESHOLD_BYTES > pageSize))
-    {
-        // We haven't probed almost a complete page. If lastTouchDelta==0, then spDelta was an exact
-        // multiple of pageSize, which means we last probed exactly one page back. Otherwise, we probed
-        // the page, but very far from the end. If the next action on the stack might subtract from SP
-        // first, before touching the current SP, then we do one more probe at the very bottom. This can
-        // happen on x86, for example, when we copy an argument to the stack using a "SUB ESP; REP MOV"
-        // strategy.
-
-        GetEmitter()->emitIns_R_R_I(INS_ldr, EA_4BYTE, regTmp, REG_SP, 0);
-        lastTouchDelta = 0;
-    }
-
-    return lastTouchDelta;
-*/
-}
-
 /***********************************************************************************
  *
  * Generate code to set a register 'targetReg' of type 'targetType' to the constant
@@ -157,13 +55,6 @@ void CodeGen::genSetRegToConst(regNumber targetReg, var_types targetType, GenTre
           //      attr = EA_SET_FLG(attr, EA_BYREF_FLG);
           //  }
 
-          //  if (compiler->IsTargetAbi(CORINFO_NATIVEAOT_ABI))
-          //  {
-          //      if (con->IsIconHandle(GTF_ICON_SECREL_OFFSET))
-          //      {
-          //          attr = EA_SET_FLG(attr, EA_CNS_SEC_RELOC);
-          //      }
-          //  }
 
             instGen_Set_Reg_To_Imm(attr, targetReg, cnsVal,
                                    INS_FLAGS_DONT_CARE DEBUGARG(con->gtTargetHandle) DEBUGARG(con->gtFlags));
@@ -698,9 +589,9 @@ void CodeGen::genCodeForTreeNode(GenTree* treeNode)
             genCodeForIndir(treeNode->AsIndir());
             break;
 
-      //  case GT_MUL_LONG:
-      //      genCodeForMulLong(treeNode->AsOp());
-      //      break;
+        //case GT_MUL_LONG:
+        //    genCodeForMulLong(treeNode->AsOp());
+        //    break;
 
         case GT_JMP:
             genJmpPlaceArgs(treeNode);
@@ -903,88 +794,30 @@ void CodeGen::genCodeForTreeNode(GenTree* treeNode)
 //
 void CodeGen::genSetGSSecurityCookie(regNumber initReg, bool* pInitRegZeroed)
 {
-    return;
-    //_ASSERTE(!"NYI");
-/*
-    assert(compiler->compGeneratingProlog);
-
     if (!compiler->getNeedsGSSecurityCookie())
     {
         return;
     }
+    // TODO-S390X: Implement GS security cookie setup
 
-    if (compiler->opts.IsOSR() && compiler->info.compPatchpointInfo->HasSecurityCookie())
-    {
-        // Security cookie is on original frame and was initialized there.
-        return;
-    }
-
-    if (compiler->gsGlobalSecurityCookieAddr == nullptr)
-    {
-        noway_assert(compiler->gsGlobalSecurityCookieVal != 0);
-        // initReg = #GlobalSecurityCookieVal; [frame.GSSecurityCookie] = initReg
-        instGen_Set_Reg_To_Imm(EA_PTRSIZE, initReg, compiler->gsGlobalSecurityCookieVal);
-        GetEmitter()->emitIns_S_R(INS_str, EA_PTRSIZE, initReg, compiler->lvaGSSecurityCookie, 0);
-    }
-    else
-    {
-        instGen_Set_Reg_To_Imm(EA_PTR_DSP_RELOC, initReg, (ssize_t)compiler->gsGlobalSecurityCookieAddr,
-                               INS_FLAGS_DONT_CARE DEBUGARG((size_t)THT_SetGSCookie) DEBUGARG(GTF_EMPTY));
-        GetEmitter()->emitIns_R_R_I(INS_ldr, EA_PTRSIZE, initReg, initReg, 0);
-        regSet.verifyRegUsed(initReg);
-        GetEmitter()->emitIns_S_R(INS_str, EA_PTRSIZE, initReg, compiler->lvaGSSecurityCookie, 0);
-    }
-
-    *pInitRegZeroed = false;
-*/
+    JITDUMP("TODO-S390X: genSetGSSecurityCookie not implemented, GS cookie slot V%02u is not initialized\n", compiler->lvaGSSecurityCookie);
+    return;
 }
-
+    
+    
 //------------------------------------------------------------------------
 // genEmitGSCookieCheck: Generate code to check that the GS cookie
 // wasn't thrashed by a buffer overrun.
 //
 void CodeGen::genEmitGSCookieCheck(bool pushReg)
 {
+    if (!compiler->getNeedsGSSecurityCookie())
+    {
+        return;
+    }
+    // TODO-S390X: Implement GS security cookie check
+    JITDUMP("TODO-S390X: genEmitGSCookieCheck not implemented, GS cookie V%02u is not checked\n", compiler->lvaGSSecurityCookie);
     return;
-    _ASSERTE(!"NYI");
-/*
-    noway_assert(compiler->gsGlobalSecurityCookieAddr || compiler->gsGlobalSecurityCookieVal);
-
-    assert(GetEmitter()->emitGCDisabled());
-
-    // We need two temporary registers, to load the GS cookie values and compare them. We can't use
-    // any argument registers if 'pushReg' is true (meaning we have a JMP call). They should be
-    // callee-trash registers, which should not contain anything interesting at this point.
-    // We don't have any IR node representing this check, so LSRA can't communicate registers
-    // for us to use.
-
-    regNumber regGSConst = REG_GSCOOKIE_TMP_0;
-    regNumber regGSValue = REG_GSCOOKIE_TMP_1;
-
-    if (compiler->gsGlobalSecurityCookieAddr == nullptr)
-    {
-        // load the GS cookie constant into a reg
-        //
-        instGen_Set_Reg_To_Imm(EA_PTRSIZE, regGSConst, compiler->gsGlobalSecurityCookieVal);
-    }
-    else
-    {
-        // Ngen case - GS cookie constant needs to be accessed through an indirection.
-        instGen_Set_Reg_To_Imm(EA_HANDLE_CNS_RELOC, regGSConst, (ssize_t)compiler->gsGlobalSecurityCookieAddr,
-                               INS_FLAGS_DONT_CARE DEBUGARG((size_t)THT_GSCookieCheck) DEBUGARG(GTF_EMPTY));
-        GetEmitter()->emitIns_R_R_I(INS_ldr, EA_PTRSIZE, regGSConst, regGSConst, 0);
-    }
-    // Load this method's GS value from the stack frame
-    GetEmitter()->emitIns_R_S(INS_ldr, EA_PTRSIZE, regGSValue, compiler->lvaGSSecurityCookie, 0);
-    // Compare with the GC cookie constant
-    GetEmitter()->emitIns_R_R(INS_cmp, EA_PTRSIZE, regGSConst, regGSValue);
-
-    BasicBlock* gsCheckBlk = genCreateTempLabel();
-    inst_JMP(EJ_eq, gsCheckBlk);
-    // regGSConst and regGSValue aren't needed anymore, we can use them for helper call
-    genEmitHelperCall(CORINFO_HELP_FAIL_FAST, 0, EA_UNKNOWN, regGSConst);
-    genDefineTempLabel(gsCheckBlk);
-*/
 }
 
 //---------------------------------------------------------------------
@@ -1142,227 +975,9 @@ void CodeGen::genPutArgReg(GenTreeOp* tree)
 //
 void CodeGen::genPutArgSplit(GenTreePutArgSplit* treeNode)
 {
-    _ASSERTE(!"NYI");
-#if 0
-    assert(treeNode->OperIs(GT_PUTARG_SPLIT));
-
-    GenTree* source       = treeNode->gtOp1;
-    emitter* emit         = GetEmitter();
-    unsigned varNumOut    = compiler->lvaOutgoingArgSpaceVar;
-    unsigned argOffsetMax = compiler->lvaOutgoingArgSpaceSize;
-
-    if (source->OperGet() == GT_FIELD_LIST)
-    {
-        // Evaluate each of the GT_FIELD_LIST items into their register
-        // and store their register into the outgoing argument area
-        unsigned regIndex         = 0;
-        unsigned firstOnStackOffs = UINT_MAX;
-
-        for (GenTreeFieldList::Use& use : source->AsFieldList()->Uses())
-        {
-            GenTree*  nextArgNode = use.GetNode();
-            regNumber fieldReg    = nextArgNode->GetRegNum();
-            genConsumeReg(nextArgNode);
-
-            if (regIndex >= treeNode->gtNumRegs)
-            {
-                if (firstOnStackOffs == UINT_MAX)
-                {
-                    firstOnStackOffs = use.GetOffset();
-                }
-
-                var_types type   = use.GetType();
-                unsigned  offset = treeNode->getArgOffset() + use.GetOffset() - firstOnStackOffs;
-                // We can't write beyond the outgoing arg area
-                assert((offset + genTypeSize(type)) <= argOffsetMax);
-
-                // Emit store instructions to store the registers produced by the GT_FIELD_LIST into the outgoing
-                // argument area
-                emit->emitIns_S_R(ins_Store(type), emitActualTypeSize(type), fieldReg, varNumOut, offset);
-            }
-            else
-            {
-                var_types type   = treeNode->GetRegType(regIndex);
-                regNumber argReg = treeNode->GetRegNumByIdx(regIndex);
-
-                // If child node is not already in the register we need, move it
-                inst_Mov(type, argReg, fieldReg, /* canSkip */ true);
-
-                regIndex++;
-            }
-        }
-    }
-    else
-    {
-        var_types targetType = source->TypeGet();
-        assert(source->isContained() && varTypeIsStruct(targetType));
-
-        // We need a register to store intermediate values that we are loading
-        // from the source into. We can usually use one of the target registers
-        // that will be overridden anyway. The exception is when the source is
-        // in a register and that register is the unique target register we are
-        // placing. LSRA will always allocate an internal register when there
-        // is just one target register to handle this situation.
-        //
-        int          firstRegToPlace;
-        regNumber    valueReg     = REG_NA;
-        unsigned     srcLclNum    = BAD_VAR_NUM;
-        unsigned     srcLclOffset = 0;
-        regNumber    addrReg      = REG_NA;
-        var_types    addrType     = TYP_UNDEF;
-        ClassLayout* layout       = nullptr;
-
-        if (source->OperIsLocalRead())
-        {
-            srcLclNum         = source->AsLclVarCommon()->GetLclNum();
-            srcLclOffset      = source->AsLclVarCommon()->GetLclOffs();
-            layout            = source->AsLclVarCommon()->GetLayout(compiler);
-            LclVarDsc* varDsc = compiler->lvaGetDesc(srcLclNum);
-
-            // This struct must live on the stack frame.
-            assert(varDsc->lvOnFrame && !varDsc->lvRegister);
-
-            // No possible conflicts, just use the first register as the value register.
-            firstRegToPlace = 0;
-            valueReg        = treeNode->GetRegNumByIdx(0);
-        }
-        else // we must have a GT_BLK
-        {
-            layout   = source->AsBlk()->GetLayout();
-            addrReg  = genConsumeReg(source->AsBlk()->Addr());
-            addrType = source->AsBlk()->Addr()->TypeGet();
-
-            regNumber allocatedValueReg = REG_NA;
-            if (treeNode->gtNumRegs == 1)
-            {
-                allocatedValueReg = internalRegisters.Extract(treeNode);
-            }
-
-            // Pick a register to store intermediate values in for the to-stack
-            // copy. It must not conflict with addrReg. We try to prefer an
-            // argument register since those can always use thumb encoding.
-            valueReg = treeNode->GetRegNumByIdx(0);
-            if (valueReg == addrReg)
-            {
-                if (treeNode->gtNumRegs == 1)
-                {
-                    valueReg = allocatedValueReg;
-                }
-                else
-                {
-                    // Prefer argument register that can always use thumb encoding.
-                    valueReg = treeNode->GetRegNumByIdx(1);
-                }
-            }
-
-            // Find first register to place. If we are placing addrReg, then
-            // make sure we place it last to avoid clobbering its value.
-            //
-            // The loop below will start at firstRegToPlace and place
-            // treeNode->gtNumRegs registers in order, with wraparound. For
-            // example, if the registers to place are r0, r1, r2=addrReg, r3
-            // then we will set firstRegToPlace = 3 (r3) and the loop below
-            // will place r3, r0, r1, r2. The last placement will clobber
-            // addrReg.
-            firstRegToPlace = 0;
-            for (unsigned i = 0; i < treeNode->gtNumRegs; i++)
-            {
-                if (treeNode->GetRegNumByIdx(i) == addrReg)
-                {
-                    firstRegToPlace = i + 1;
-                    break;
-                }
-            }
-        }
-
-        // Put on stack first
-        unsigned structOffset  = treeNode->gtNumRegs * TARGET_POINTER_SIZE;
-        unsigned remainingSize = layout->GetSize() - structOffset;
-        unsigned argOffsetOut  = treeNode->getArgOffset();
-
-        assert((remainingSize > 0) && (roundUp(remainingSize, TARGET_POINTER_SIZE) == treeNode->GetStackByteSize()));
-        while (remainingSize > 0)
-        {
-            var_types type;
-            if (remainingSize >= TARGET_POINTER_SIZE)
-            {
-                type = layout->GetGCPtrType(structOffset / TARGET_POINTER_SIZE);
-            }
-            else if (remainingSize >= 4)
-            {
-                type = TYP_INT;
-            }
-            else if (remainingSize >= 2)
-            {
-                type = TYP_USHORT;
-            }
-            else
-            {
-                assert(remainingSize == 1);
-                type = TYP_UBYTE;
-            }
-
-            emitAttr attr     = emitActualTypeSize(type);
-            unsigned moveSize = genTypeSize(type);
-
-            instruction loadIns = ins_Load(type);
-            if (srcLclNum != BAD_VAR_NUM)
-            {
-                // Load from our local source
-                emit->emitIns_R_S(loadIns, attr, valueReg, srcLclNum, srcLclOffset + structOffset);
-            }
-            else
-            {
-                assert(valueReg != addrReg);
-
-                // Load from our address expression source
-                emit->emitIns_R_R_I(loadIns, attr, valueReg, addrReg, structOffset);
-            }
-
-            // Emit the instruction to store the register into the outgoing argument area
-            emit->emitIns_S_R(ins_Store(type), attr, valueReg, varNumOut, argOffsetOut);
-            argOffsetOut += moveSize;
-            assert(argOffsetOut <= argOffsetMax);
-
-            remainingSize -= moveSize;
-            structOffset += moveSize;
-        }
-
-        // Place registers starting from firstRegToPlace. It should ensure we
-        // place addrReg last (if we place it at all).
-        structOffset         = static_cast<unsigned>(firstRegToPlace) * TARGET_POINTER_SIZE;
-        unsigned curRegIndex = firstRegToPlace;
-
-        for (unsigned regsPlaced = 0; regsPlaced < treeNode->gtNumRegs; regsPlaced++)
-        {
-            if (curRegIndex == treeNode->gtNumRegs)
-            {
-                curRegIndex  = 0;
-                structOffset = 0;
-            }
-
-            regNumber targetReg = treeNode->GetRegNumByIdx(curRegIndex);
-            var_types type      = treeNode->GetRegType(curRegIndex);
-
-            if (srcLclNum != BAD_VAR_NUM)
-            {
-                // Load from our local source
-                emit->emitIns_R_S(INS_ldr, emitTypeSize(type), targetReg, srcLclNum, srcLclOffset + structOffset);
-            }
-            else
-            {
-                assert((addrReg != targetReg) || (regsPlaced == treeNode->gtNumRegs - 1));
-
-                // Load from our address expression source
-                emit->emitIns_R_R_I(INS_ldr, emitTypeSize(type), targetReg, addrReg, structOffset);
-            }
-
-            curRegIndex++;
-            structOffset += TARGET_POINTER_SIZE;
-        }
-    }
-    genProduceReg(treeNode);
-#endif
+    // GT_PUTARG_SPLIT is only created for s390x varargs structs that are split between the last
+    // integer argument register and the stack (see S390xClassifier::Classify).
+    JITDUMP("TODO-S390X: genPutArgSplit not implemented yet\n");
 }
 
 #ifdef FEATURE_SIMD
@@ -1438,49 +1053,9 @@ void CodeGen::genMultiRegStoreToSIMDLocal(GenTreeLclVar* lclNode)
 void CodeGen::genRangeCheck(GenTree* oper)
 {
     _ASSERTE(!"NYI");
-/*
-    noway_assert(oper->OperIs(GT_BOUNDS_CHECK));
-    GenTreeBoundsChk* bndsChk = oper->AsBoundsChk();
-
-    GenTree* arrLen    = bndsChk->GetArrayLength();
-    GenTree* arrIndex  = bndsChk->GetIndex();
-    GenTree* arrRef    = nullptr;
-    int      lenOffset = 0;
-
-    GenTree*     src1;
-    GenTree*     src2;
-    emitJumpKind jmpKind;
-
-    genConsumeRegs(arrIndex);
-    genConsumeRegs(arrLen);
-
-    if (arrIndex->isContainedIntOrIImmed())
-    {
-        // To encode using a cmp immediate, we place the
-        //  constant operand in the second position
-        src1    = arrLen;
-        src2    = arrIndex;
-        jmpKind = EJ_ls;
-    }
-    else
-    {
-        src1    = arrIndex;
-        src2    = arrLen;
-        jmpKind = EJ_hs;
-    }
-
-    var_types bndsChkType = genActualType(src2->TypeGet());
-#if DEBUG
-    // Bounds checks can only be 32 or 64 bit sized comparisons.
-    assert(bndsChkType == TYP_INT || bndsChkType == TYP_LONG);
-
-    // The type of the bounds check should always wide enough to compare against the index.
-    assert(emitTypeSize(bndsChkType) >= emitActualTypeSize(src1->TypeGet()));
-#endif // DEBUG
-
-    GetEmitter()->emitInsBinary(INS_cmp, emitActualTypeSize(bndsChkType), src1, src2);
-    genJumpToThrowHlpBlk(jmpKind, bndsChk->gtThrowKind, bndsChk->gtIndRngFailBB);
-*/
+    // TODO-S390X: compare index against array length (logical compare) and jump to the throw helper block
+    // via genJumpToThrowHlpBlk. Needs ContainCheckBoundsChk (lowers390x.cpp) and the CC handling to be done first.
+    JITDUMP("TODO-S390X: genRangeCheck not implemented yet\n");
 }
 
 //---------------------------------------------------------------------
@@ -1566,7 +1141,7 @@ void CodeGen::genCodeForShift(GenTree* tree)
     }
     else
     {
-        unsigned immWidth   = emitter::getBitWidth(size); // For ARM64, immWidth will be set to 32 or 64
+        unsigned immWidth   = emitter::getBitWidth(size); 
         unsigned shiftByImm = (unsigned)shiftBy->AsIntCon()->gtIconVal & (immWidth - 1);
         GetEmitter()->emitIns_R_R_S(ins, size, dstReg, operand->GetRegNum(), 0, shiftByImm);
     }
@@ -1710,136 +1285,6 @@ void CodeGen::genCodeForIndexAddr(GenTreeIndexAddr* node)
     genProduceReg(node);
 }
 
-//------------------------------------------------------------------------
-// genGetVolatileLdStIns: Determine the most efficient instruction to perform a
-//    volatile load or store and whether an explicit barrier is required or not.
-//
-// Arguments:
-//    currentIns   - the current instruction to perform load/store
-//    targetReg    - the target register
-//    indir        - the indirection node representing the volatile load/store
-//    needsBarrier - OUT parameter. Set to true if an explicit memory barrier is required.
-//
-// Return Value:
-//    instruction to perform the volatile load/store with.
-//
-instruction CodeGen::genGetVolatileLdStIns(instruction   currentIns,
-                                           regNumber     targetReg,
-                                           GenTreeIndir* indir,
-                                           bool*         needsBarrier)
-{
-    _ASSERTE(!"NYI");
-/*
-    assert(indir->IsVolatile());
-
-    if (!genIsValidIntReg(targetReg))
-    {
-        // We don't have special instructions to perform volatile loads/stores for non-integer registers.
-        *needsBarrier = true;
-        return currentIns;
-    }
-
-    assert(!varTypeIsFloating(indir));
-    assert(!varTypeIsSIMD(indir));
-
-#ifdef TARGET_ARM64
-    *needsBarrier = false;
-
-    if (indir->IsUnaligned() && (currentIns != INS_ldrb) && (currentIns != INS_strb))
-    {
-        // We have to use a normal load/store + explicit memory barrier
-        // to avoid unaligned access exceptions.
-        *needsBarrier = true;
-        return currentIns;
-    }
-
-    const bool addrIsInReg = indir->Addr()->isUsedFromReg();
-
-    // With RCPC2 (arm64 v8.4+) we can work with simple addressing modes like [reg + simm9]
-    const bool shouldUseRcpc2 = compiler->compOpportunisticallyDependsOn(InstructionSet_Rcpc2) && !addrIsInReg &&
-                                indir->Addr()->OperIs(GT_LEA) && !indir->HasIndex() && (indir->Scale() == 1) &&
-                                emitter::emitIns_valid_imm_for_unscaled_ldst_offset(indir->Offset());
-
-    if (shouldUseRcpc2)
-    {
-        assert(!addrIsInReg);
-        switch (currentIns)
-        {
-                // Loads
-
-            case INS_ldrb:
-                return INS_ldapurb;
-
-            case INS_ldrh:
-                return INS_ldapurh;
-
-            case INS_ldr:
-                return INS_ldapur;
-
-                // Stores
-
-            case INS_strb:
-                return INS_stlurb;
-
-            case INS_strh:
-                return INS_stlurh;
-
-            case INS_str:
-                return INS_stlur;
-
-            default:
-                *needsBarrier = true;
-                return currentIns;
-        }
-    }
-
-    // Only RCPC2 (arm64 v8.4+) allows us to deal with contained addresses.
-    // In other cases we'll have to emit a normal load/store + explicit memory barrier.
-    // It means that lower should generally avoid generating contained addresses for volatile loads/stores
-    // so we can use cheaper instructions.
-    if (!addrIsInReg)
-    {
-        *needsBarrier = true;
-        return currentIns;
-    }
-
-    // RCPC1 (arm64 v8.3+) offers a bit more relaxed memory ordering than ldar. Which is sufficient for
-    // .NET memory model's requirements, see https://github.com/dotnet/runtime/issues/67374
-    const bool hasRcpc1 = compiler->compOpportunisticallyDependsOn(InstructionSet_Rcpc);
-    switch (currentIns)
-    {
-            // Loads
-
-        case INS_ldrb:
-            return hasRcpc1 ? INS_ldaprb : INS_ldarb;
-
-        case INS_ldrh:
-            return hasRcpc1 ? INS_ldaprh : INS_ldarh;
-
-        case INS_ldr:
-            return hasRcpc1 ? INS_ldapr : INS_ldar;
-
-            // Stores
-
-        case INS_strb:
-            return INS_stlrb;
-
-        case INS_strh:
-            return INS_stlrh;
-
-        case INS_str:
-            return INS_stlr;
-
-        default:
-            *needsBarrier = true;
-            return currentIns;
-    }
-#else  // TARGET_ARM64
-    *needsBarrier = true;
-    return currentIns;
-#endif // !TARGET_ARM64
-       */
-}
 
 //------------------------------------------------------------------------
 // genCodeForIndir: Produce code for a GT_IND node.
@@ -1922,603 +1367,6 @@ void CodeGen::genCodeForStoreInd(GenTreeStoreInd* tree)
 //
 // Alternative design might have had VerifyingStream and ProducingStream fused into one class
 // that would allow to undo an instruction if the sequence is not fully encodable.
-
-class CountingStream
-{
-public:
-    CountingStream()
-    {
-        instrCount = 0;
-    }
-
-    void LoadPairRegs(int offset, unsigned regSizeBytes)
-    {
-        instrCount++;
-    }
-
-    void StorePairRegs(int offset, unsigned regSizeBytes)
-    {
-        instrCount++;
-    }
-
-    void LoadReg(int offset, unsigned regSizeBytes)
-    {
-        instrCount++;
-    }
-
-    void StoreReg(int offset, unsigned regSizeBytes)
-    {
-        instrCount++;
-    }
-
-    unsigned InstructionCount() const
-    {
-        return instrCount;
-    }
-
-private:
-    unsigned instrCount;
-};
-
-class VerifyingStream
-{
-public:
-    VerifyingStream()
-    {
-        canEncodeAllLoads  = true;
-        canEncodeAllStores = true;
-    }
-
-    void LoadPairRegs(int offset, unsigned regSizeBytes)
-    {
-        canEncodeAllLoads = canEncodeAllLoads && emitter::canEncodeLoadOrStorePairOffset(offset, EA_SIZE(regSizeBytes));
-    }
-
-    void StorePairRegs(int offset, unsigned regSizeBytes)
-    {
-        canEncodeAllStores =
-            canEncodeAllStores && emitter::canEncodeLoadOrStorePairOffset(offset, EA_SIZE(regSizeBytes));
-    }
-
-    void LoadReg(int offset, unsigned regSizeBytes)
-    {
-        canEncodeAllLoads =
-            canEncodeAllLoads && emitter::emitIns_valid_imm_for_ldst_offset(offset, EA_SIZE(regSizeBytes));
-    }
-
-    void StoreReg(int offset, unsigned regSizeBytes)
-    {
-        canEncodeAllStores =
-            canEncodeAllStores && emitter::emitIns_valid_imm_for_ldst_offset(offset, EA_SIZE(regSizeBytes));
-    }
-
-    bool CanEncodeAllLoads() const
-    {
-        return canEncodeAllLoads;
-    }
-
-    bool CanEncodeAllStores() const
-    {
-        return canEncodeAllStores;
-    }
-
-private:
-    bool canEncodeAllLoads;
-    bool canEncodeAllStores;
-};
-
-class ProducingStreamBaseInstrs
-{
-public:
-    ProducingStreamBaseInstrs(regNumber intReg1, regNumber intReg2, regNumber addrReg, emitter* emitter)
-        : intReg1(intReg1)
-        , intReg2(intReg2)
-        , addrReg(addrReg)
-        , emitter(emitter)
-    {
-    }
-
-    void LoadPairRegs(int offset, unsigned regSizeBytes)
-    {
-        assert(regSizeBytes == 8);
-
-        //emitter->emitIns_R_R_R_I(INS_ldp, EA_SIZE(regSizeBytes), intReg1, intReg2, addrReg, offset);
-    }
-
-    void StorePairRegs(int offset, unsigned regSizeBytes)
-    {
-        assert(regSizeBytes == 8);
-
-    //    emitter->emitIns_R_R_R_I(INS_stp, EA_SIZE(regSizeBytes), intReg1, intReg2, addrReg, offset);
-    }
-
-    void LoadReg(int offset, unsigned regSizeBytes)
-    {
-        instruction ins = INS_l;
-
-        if (regSizeBytes == 1)
-        {
-            ins = INS_lgb;
-        }
-        else if (regSizeBytes == 2)
-        {
-            ins = INS_lgh;
-        }
-
-        emitter->emitIns_R_R_I(ins, EA_SIZE(regSizeBytes), intReg1, addrReg, offset);
-    }
-
-    void StoreReg(int offset, unsigned regSizeBytes)
-    {
-        instruction ins = INS_st;
-
-        if (regSizeBytes == 1)
-        {
-            ins = INS_stc;
-        }
-        else if (regSizeBytes == 2)
-        {
-            ins = INS_sth;
-        }
-
-        emitter->emitIns_R_R_I(ins, EA_SIZE(regSizeBytes), intReg1, addrReg, offset);
-    }
-
-private:
-    const regNumber      intReg1;
-    const regNumber      intReg2;
-    const regNumber      addrReg;
-    class emitter* const emitter;
-};
-
-class ProducingStream
-{
-public:
-    ProducingStream(regNumber intReg1, regNumber simdReg1, regNumber simdReg2, regNumber addrReg, emitter* emitter)
-        : intReg1(intReg1)
-        , simdReg1(simdReg1)
-        , simdReg2(simdReg2)
-        , addrReg(addrReg)
-        , emitter(emitter)
-    {
-    }
-
-    void LoadPairRegs(int offset, unsigned regSizeBytes)
-    {
-	_ASSERTE(!"NYI");
-        assert((regSizeBytes == 8) || (regSizeBytes == 16));
-
-      //  emitter->emitIns_R_R_R_I(INS_ldp, EA_SIZE(regSizeBytes), simdReg1, simdReg2, addrReg, offset);
-    }
-
-    void StorePairRegs(int offset, unsigned regSizeBytes)
-    {
-	_ASSERTE(!"NYI");
-        assert((regSizeBytes == 8) || (regSizeBytes == 16));
-
-      //  emitter->emitIns_R_R_R_I(INS_stp, EA_SIZE(regSizeBytes), simdReg1, simdReg2, addrReg, offset);
-    }
-
-    void LoadReg(int offset, unsigned regSizeBytes)
-    {
-        instruction ins = INS_l;
-
-        // Note that 'intReg1' can be unavailable.
-        // If that is the case, then use SIMD instruction ldr and
-        // 'simdReg1' as a temporary register.
-        regNumber tempReg;
-
-        if ((regSizeBytes == 16) || (intReg1 == REG_NA))
-        {
-            tempReg = simdReg1;
-        }
-        else
-        {
-            tempReg = intReg1;
-
-            if (regSizeBytes == 1)
-            {
-                ins = INS_lgb;
-            }
-            else if (regSizeBytes == 2)
-            {
-                ins = INS_lgh;
-            }
-        }
-
-        emitter->emitIns_R_R_I(ins, EA_SIZE(regSizeBytes), tempReg, addrReg, offset);
-    }
-
-    void StoreReg(int offset, unsigned regSizeBytes)
-    {
-        instruction ins = INS_st;
-
-        // Note that 'intReg1' can be unavailable.
-        // If that is the case, then use SIMD instruction ldr and
-        // 'simdReg1' as a temporary register.
-        regNumber tempReg;
-
-        if ((regSizeBytes == 16) || (intReg1 == REG_NA))
-        {
-            tempReg = simdReg1;
-        }
-        else
-        {
-            tempReg = intReg1;
-
-            if (regSizeBytes == 1)
-            {
-                ins = INS_stc;
-            }
-            else if (regSizeBytes == 2)
-            {
-                ins = INS_sth;
-            }
-        }
-
-        emitter->emitIns_R_R_I(ins, EA_SIZE(regSizeBytes), tempReg, addrReg, offset);
-    }
-
-private:
-    const regNumber      intReg1;
-    const regNumber      simdReg1;
-    const regNumber      simdReg2;
-    const regNumber      addrReg;
-    class emitter* const emitter;
-};
-
-class BlockUnrollHelper
-{
-public:
-    // The following function returns a 'size' bytes that
-    //   1) is greater or equal to 'byteCount' and
-    //   2) can be read or written by a single instruction on Arm64.
-    // For example, Arm64 ISA has ldrb/strb and ldrh/strh that
-    // load/store 1 or 2 bytes, correspondingly.
-    // However, there are no instructions that can load/store 3 bytes and
-    // the next "smallest" instruction is ldr/str that operates on 4 byte granularity.
-    static unsigned GetRegSizeAtLeastBytes(unsigned byteCount)
-    {
-        assert(byteCount != 0);
-        assert(byteCount < 16);
-
-        unsigned regSizeBytes = byteCount;
-
-        if (byteCount > 8)
-        {
-            regSizeBytes = 16;
-        }
-        else if (byteCount > 4)
-        {
-            regSizeBytes = 8;
-        }
-        else if (byteCount > 2)
-        {
-            regSizeBytes = 4;
-        }
-
-        return regSizeBytes;
-    }
-};
-
-class InitBlockUnrollHelper
-{
-public:
-    InitBlockUnrollHelper(int dstOffset, unsigned byteCount)
-        : dstStartOffset(dstOffset)
-        , byteCount(byteCount)
-    {
-    }
-
-    int GetDstOffset() const
-    {
-        return dstStartOffset;
-    }
-
-    void SetDstOffset(int dstOffset)
-    {
-        dstStartOffset = dstOffset;
-    }
-
-    bool CanEncodeAllOffsets(int regSizeBytes) const
-    {
-        VerifyingStream instrStream;
-        UnrollInitBlock(instrStream, regSizeBytes);
-
-        return instrStream.CanEncodeAllStores();
-    }
-
-    unsigned InstructionCount(int regSizeBytes) const
-    {
-        CountingStream instrStream;
-        UnrollInitBlock(instrStream, regSizeBytes);
-
-        return instrStream.InstructionCount();
-    }
-
-    void Unroll(regNumber intReg, regNumber simdReg, regNumber addrReg, emitter* emitter) const
-    {
-        ProducingStream instrStream(intReg, simdReg, simdReg, addrReg, emitter);
-        UnrollInitBlock(instrStream, FP_REGSIZE_BYTES);
-    }
-
-    void UnrollBaseInstrs(regNumber intReg, regNumber addrReg, emitter* emitter) const
-    {
-        ProducingStreamBaseInstrs instrStream(intReg, intReg, addrReg, emitter);
-        UnrollInitBlock(instrStream, REGSIZE_BYTES);
-    }
-
-private:
-    template <class InstructionStream>
-    void UnrollInitBlock(InstructionStream& instrStream, int initialRegSizeBytes) const
-    {
-        assert((initialRegSizeBytes == 8) || (initialRegSizeBytes == 16));
-
-        int       offset    = dstStartOffset;
-        const int endOffset = offset + byteCount;
-
-        const int storePairRegsAlignment   = initialRegSizeBytes;
-        const int storePairRegsWritesBytes = 2 * initialRegSizeBytes;
-
-        const int offsetAligned           = AlignUp((UINT)offset, storePairRegsAlignment);
-        const int storePairRegsInstrCount = (endOffset - offsetAligned) / storePairRegsWritesBytes;
-
-        if (storePairRegsInstrCount > 0)
-        {
-            if (offset != offsetAligned)
-            {
-                const int firstRegSizeBytes = BlockUnrollHelper::GetRegSizeAtLeastBytes(offsetAligned - offset);
-                instrStream.StoreReg(offset, firstRegSizeBytes);
-                offset = offsetAligned;
-            }
-
-            while (endOffset - offset >= storePairRegsWritesBytes)
-            {
-                instrStream.StorePairRegs(offset, initialRegSizeBytes);
-                offset += storePairRegsWritesBytes;
-            }
-
-            if (endOffset - offset >= initialRegSizeBytes)
-            {
-                instrStream.StoreReg(offset, initialRegSizeBytes);
-                offset += initialRegSizeBytes;
-            }
-
-            if (offset != endOffset)
-            {
-                const int lastRegSizeBytes = BlockUnrollHelper::GetRegSizeAtLeastBytes(endOffset - offset);
-                instrStream.StoreReg(endOffset - lastRegSizeBytes, lastRegSizeBytes);
-            }
-        }
-        else
-        {
-            bool isSafeToWriteBehind = false;
-
-            while (endOffset - offset >= initialRegSizeBytes)
-            {
-                instrStream.StoreReg(offset, initialRegSizeBytes);
-                offset += initialRegSizeBytes;
-                isSafeToWriteBehind = true;
-            }
-
-            assert(endOffset - offset < initialRegSizeBytes);
-
-            while (offset != endOffset)
-            {
-                if (isSafeToWriteBehind)
-                {
-                    assert(endOffset - offset < initialRegSizeBytes);
-                    const int lastRegSizeBytes = BlockUnrollHelper::GetRegSizeAtLeastBytes(endOffset - offset);
-                    instrStream.StoreReg(endOffset - lastRegSizeBytes, lastRegSizeBytes);
-                    break;
-                }
-
-                if (offset + initialRegSizeBytes > endOffset)
-                {
-                    initialRegSizeBytes = initialRegSizeBytes / 2;
-                }
-                else
-                {
-                    instrStream.StoreReg(offset, initialRegSizeBytes);
-                    offset += initialRegSizeBytes;
-                    isSafeToWriteBehind = true;
-                }
-            }
-        }
-    }
-
-    int            dstStartOffset;
-    const unsigned byteCount;
-};
-
-class CopyBlockUnrollHelper
-{
-public:
-    CopyBlockUnrollHelper(int srcOffset, int dstOffset, unsigned byteCount)
-        : srcStartOffset(srcOffset)
-        , dstStartOffset(dstOffset)
-        , byteCount(byteCount)
-    {
-    }
-
-    int GetSrcOffset() const
-    {
-        return srcStartOffset;
-    }
-
-    int GetDstOffset() const
-    {
-        return dstStartOffset;
-    }
-
-    void SetSrcOffset(int srcOffset)
-    {
-        srcStartOffset = srcOffset;
-    }
-
-    void SetDstOffset(int dstOffset)
-    {
-        dstStartOffset = dstOffset;
-    }
-
-    unsigned InstructionCount(int regSizeBytes) const
-    {
-        CountingStream instrStream;
-        UnrollCopyBlock(instrStream, instrStream, regSizeBytes);
-
-        return instrStream.InstructionCount();
-    }
-
-    bool CanEncodeAllOffsets(int regSizeBytes) const
-    {
-        bool canEncodeAllLoads  = true;
-        bool canEncodeAllStores = true;
-
-        TryEncodeAllOffsets(regSizeBytes, &canEncodeAllLoads, &canEncodeAllStores);
-        return canEncodeAllLoads && canEncodeAllStores;
-    }
-
-    void TryEncodeAllOffsets(int regSizeBytes, bool* pCanEncodeAllLoads, bool* pCanEncodeAllStores) const
-    {
-        assert(pCanEncodeAllLoads != nullptr);
-        assert(pCanEncodeAllStores != nullptr);
-
-        VerifyingStream instrStream;
-        UnrollCopyBlock(instrStream, instrStream, regSizeBytes);
-
-        *pCanEncodeAllLoads  = instrStream.CanEncodeAllLoads();
-        *pCanEncodeAllStores = instrStream.CanEncodeAllStores();
-    }
-
-    void Unroll(unsigned  initialRegSizeBytes,
-                regNumber intReg,
-                regNumber simdReg1,
-                regNumber simdReg2,
-                regNumber srcAddrReg,
-                regNumber dstAddrReg,
-                emitter*  emitter) const
-    {
-        ProducingStream loadStream(intReg, simdReg1, simdReg2, srcAddrReg, emitter);
-        ProducingStream storeStream(intReg, simdReg1, simdReg2, dstAddrReg, emitter);
-        UnrollCopyBlock(loadStream, storeStream, initialRegSizeBytes);
-    }
-
-    void UnrollBaseInstrs(
-        regNumber intReg1, regNumber intReg2, regNumber srcAddrReg, regNumber dstAddrReg, emitter* emitter) const
-    {
-        ProducingStreamBaseInstrs loadStream(intReg1, intReg2, srcAddrReg, emitter);
-        ProducingStreamBaseInstrs storeStream(intReg1, intReg2, dstAddrReg, emitter);
-        UnrollCopyBlock(loadStream, storeStream, REGSIZE_BYTES);
-    }
-
-private:
-    template <class InstructionStream>
-    void UnrollCopyBlock(InstructionStream& loadStream, InstructionStream& storeStream, int initialRegSizeBytes) const
-    {
-        assert((initialRegSizeBytes == 8) || (initialRegSizeBytes == 16));
-
-        int srcOffset = srcStartOffset;
-        int dstOffset = dstStartOffset;
-
-        const int endSrcOffset = srcOffset + byteCount;
-        const int endDstOffset = dstOffset + byteCount;
-
-        const int storePairRegsAlignment   = initialRegSizeBytes;
-        const int storePairRegsWritesBytes = 2 * initialRegSizeBytes;
-
-        const int dstOffsetAligned = AlignUp((UINT)dstOffset, storePairRegsAlignment);
-
-        if (byteCount >= (unsigned)storePairRegsWritesBytes)
-        {
-            const int dstBytesToAlign = dstOffsetAligned - dstOffset;
-
-            if (dstBytesToAlign != 0)
-            {
-                const int firstRegSizeBytes = BlockUnrollHelper::GetRegSizeAtLeastBytes(dstBytesToAlign);
-
-                loadStream.LoadReg(srcOffset, firstRegSizeBytes);
-                storeStream.StoreReg(dstOffset, firstRegSizeBytes);
-
-                srcOffset = srcOffset + dstBytesToAlign;
-                dstOffset = dstOffsetAligned;
-            }
-
-            while (endDstOffset - dstOffset >= storePairRegsWritesBytes)
-            {
-                loadStream.LoadPairRegs(srcOffset, initialRegSizeBytes);
-                storeStream.StorePairRegs(dstOffset, initialRegSizeBytes);
-
-                srcOffset += storePairRegsWritesBytes;
-                dstOffset += storePairRegsWritesBytes;
-            }
-
-            if (endDstOffset - dstOffset >= initialRegSizeBytes)
-            {
-                loadStream.LoadReg(srcOffset, initialRegSizeBytes);
-                storeStream.StoreReg(dstOffset, initialRegSizeBytes);
-
-                srcOffset += initialRegSizeBytes;
-                dstOffset += initialRegSizeBytes;
-            }
-
-            if (dstOffset != endDstOffset)
-            {
-                const int lastRegSizeBytes = BlockUnrollHelper::GetRegSizeAtLeastBytes(endDstOffset - dstOffset);
-
-                loadStream.LoadReg(endSrcOffset - lastRegSizeBytes, lastRegSizeBytes);
-                storeStream.StoreReg(endDstOffset - lastRegSizeBytes, lastRegSizeBytes);
-            }
-        }
-        else
-        {
-            bool isSafeToWriteBehind = false;
-
-            while (endDstOffset - dstOffset >= initialRegSizeBytes)
-            {
-                loadStream.LoadReg(srcOffset, initialRegSizeBytes);
-                storeStream.StoreReg(dstOffset, initialRegSizeBytes);
-
-                srcOffset += initialRegSizeBytes;
-                dstOffset += initialRegSizeBytes;
-                isSafeToWriteBehind = true;
-            }
-
-            assert(endSrcOffset - srcOffset < initialRegSizeBytes);
-
-            while (dstOffset != endDstOffset)
-            {
-                if (isSafeToWriteBehind)
-                {
-                    const int lastRegSizeBytes = BlockUnrollHelper::GetRegSizeAtLeastBytes(endDstOffset - dstOffset);
-
-                    loadStream.LoadReg(endSrcOffset - lastRegSizeBytes, lastRegSizeBytes);
-                    storeStream.StoreReg(endDstOffset - lastRegSizeBytes, lastRegSizeBytes);
-                    break;
-                }
-
-                if (dstOffset + initialRegSizeBytes > endDstOffset)
-                {
-                    initialRegSizeBytes = initialRegSizeBytes / 2;
-                }
-                else
-                {
-                    loadStream.LoadReg(srcOffset, initialRegSizeBytes);
-                    storeStream.StoreReg(dstOffset, initialRegSizeBytes);
-
-                    srcOffset += initialRegSizeBytes;
-                    dstOffset += initialRegSizeBytes;
-                    isSafeToWriteBehind = true;
-                }
-            }
-        }
-    }
-
-    int            srcStartOffset;
-    int            dstStartOffset;
-    const unsigned byteCount;
-};
-
-//#endif // TARGET_ARM64
 
 //----------------------------------------------------------------------------------
 // genCodeForInitBlkUnroll: Generate unrolled block initialization code.
@@ -3269,294 +2117,8 @@ void CodeGen::genPutArgStk(GenTree* arg, unsigned offset)
 void CodeGen::genCallInstruction(GenTreeCall* call)
 {
     _ASSERTE(!"NYI");
-/*
-    // Determine return value size(s).
-    const ReturnTypeDesc* pRetTypeDesc  = call->GetReturnTypeDesc();
-    emitAttr              retSize       = EA_PTRSIZE;
-    emitAttr              secondRetSize = EA_UNKNOWN;
-
-    // unused values are of no interest to GC.
-    if (!call->IsUnusedValue())
-    {
-        if (call->HasMultiRegRetVal())
-        {
-            retSize       = emitTypeSize(pRetTypeDesc->GetReturnRegType(0));
-            secondRetSize = emitTypeSize(pRetTypeDesc->GetReturnRegType(1));
-        }
-        else
-        {
-            assert(call->gtType != TYP_STRUCT);
-
-            if (call->gtType == TYP_REF)
-            {
-                retSize = EA_GCREF;
-            }
-            else if (call->gtType == TYP_BYREF)
-            {
-                retSize = EA_BYREF;
-            }
-        }
-    }
-
-#ifdef TARGET_ARM
-    // ARM32 support multireg returns, but only to return 64bit primitives.
-    assert(secondRetSize != EA_GCREF);
-    assert(secondRetSize != EA_BYREF);
-#endif
-
-    DebugInfo di;
-    // We need to propagate the debug information to the call instruction, so we can emit
-    // an IL to native mapping record for the call, to support managed return value debugging.
-    // We don't want tail call helper calls that were converted from normal calls to get a record,
-    // so we skip this hash table lookup logic in that case.
-    if (compiler->opts.compDbgInfo && compiler->genCallSite2DebugInfoMap != nullptr && !call->IsTailCall())
-    {
-        (void)compiler->genCallSite2DebugInfoMap->Lookup(call, &di);
-    }
-
-    CORINFO_SIG_INFO* sigInfo = nullptr;
-#ifdef DEBUG
-    // Pass the call signature information down into the emitter so the emitter can associate
-    // native call sites with the signatures they were generated from.
-    if (!call->IsHelperCall())
-    {
-        sigInfo = call->callSig;
-    }
-
-    if (call->IsFastTailCall())
-    {
-        regMaskTP trashedByEpilog = RBM_CALLEE_SAVED;
-
-        // The epilog may use and trash REG_GSCOOKIE_TMP_0/1. Make sure we have no
-        // non-standard args that may be trash if this is a tailcall.
-        if (compiler->getNeedsGSSecurityCookie())
-        {
-            trashedByEpilog |= genRegMask(REG_GSCOOKIE_TMP_0);
-            trashedByEpilog |= genRegMask(REG_GSCOOKIE_TMP_1);
-        }
-
-        for (CallArg& arg : call->gtArgs.Args())
-        {
-            for (unsigned i = 0; i < arg.NewAbiInfo.NumSegments; i++)
-            {
-                const ABIPassingSegment& seg = arg.NewAbiInfo.Segment(i);
-                if (seg.IsPassedInRegister() && ((trashedByEpilog & seg.GetRegisterMask()) != 0))
-                {
-                    JITDUMP("Tail call node:\n");
-                    DISPTREE(call);
-                    JITDUMP("Register used: %s\n", getRegName(seg.GetRegister()));
-                    assert(!"Argument to tailcall may be trashed by epilog");
-                }
-            }
-        }
-    }
-#endif // DEBUG
-    CORINFO_METHOD_HANDLE methHnd;
-    GenTree*              target = getCallTarget(call, &methHnd);
-
-    if (target != nullptr)
-    {
-        // A call target can not be a contained indirection
-        assert(!target->isContainedIndir());
-
-        // For fast tailcall we have already consumed the target. We ensure in
-        // RA that the target was allocated into a volatile register that will
-        // not be messed up by epilog sequence.
-        if (!call->IsFastTailCall())
-        {
-            genConsumeReg(target);
-        }
-
-        // We have already generated code for gtControlExpr evaluating it into a register.
-        // We just need to emit "call reg" in this case.
-        //
-        assert(genIsValidIntReg(target->GetRegNum()));
-        bool noSafePoint = false;
-
-#ifdef TARGET_ARM64
-        bool isTlsHandleTarget =
-            compiler->IsTargetAbi(CORINFO_NATIVEAOT_ABI) && TargetOS::IsUnix && target->IsTlsIconHandle();
-
-        if (isTlsHandleTarget)
-        {
-            assert(call->gtFlags & GTF_TLS_GET_ADDR);
-            emitter*       emitter  = GetEmitter();
-            emitAttr       attr     = (emitAttr)(EA_CNS_TLSGD_RELOC | EA_CNS_RELOC_FLG | retSize);
-            GenTreeIntCon* iconNode = target->AsIntCon();
-            methHnd                 = (CORINFO_METHOD_HANDLE)iconNode->gtIconVal;
-            retSize                 = EA_SET_FLG(retSize, EA_CNS_TLSGD_RELOC);
-            noSafePoint             = true;
-
-            // For NativeAOT, linux/arm64, linker wants the following pattern, so we will generate
-            // it as part of the call. Generating individual instructions is tricky to get it
-            // correct in the format the way linker needs. Also, we might end up spilling or
-            // reloading a register, which can break the pattern.
-            //
-            //      mrs  x1, tpidr_el0
-            //      adrp x0, :tlsdesc:tlsRoot   ; R_AARCH64_TLSDESC_ADR_PAGE21
-            //      ldr  x2, [x0]               ; R_AARCH64_TLSDESC_LD64_LO12
-            //      add  x0, x0, #0             ; R_AARCH64_TLSDESC_ADD_LO12
-            //      blr  x2                     ; R_AARCH64_TLSDESC_CALL
-            //      add  x0, x1, x0
-            // We guaranteed in LSRA that r0, r1 and r2 are assigned to this node.
-
-            // mrs
-            emitter->emitIns_R(INS_mrs_tpid0, attr, REG_R1);
-
-            // adrp
-            // ldr
-            // add
-            emitter->emitIns_Adrp_Ldr_Add(attr, REG_R0, target->GetRegNum(),
-                                          (ssize_t)methHnd DEBUGARG(iconNode->gtTargetHandle)
-                                              DEBUGARG(iconNode->gtFlags));
-        }
-#endif
-
-        // clang-format off
-        genEmitCall(emitter::EC_INDIR_R,
-                    methHnd,
-                    INDEBUG_LDISASM_COMMA(sigInfo)
-                    nullptr, // addr
-                    retSize
-                    MULTIREG_HAS_SECOND_GC_RET_ONLY_ARG(secondRetSize),
-                    di,
-                    target->GetRegNum(),
-                    call->IsFastTailCall(),
-                    noSafePoint);
-
-#ifdef TARGET_ARM64
-        if (isTlsHandleTarget)
-        {
-            // add x0, x1, x0
-            GetEmitter()->emitIns_R_R_R(INS_add, EA_8BYTE, REG_R0, REG_R1, REG_R0);
-        }
-#endif
-        // clang-format on
-    }
-    else
-    {
-        // If we have no target and this is a call with indirection cell then
-        // we do an optimization where we load the call address directly from
-        // the indirection cell instead of duplicating the tree. In BuildCall
-        // we ensure that get an extra register for the purpose. Note that for
-        // CFG the call might have changed to
-        // CORINFO_HELP_DISPATCH_INDIRECT_CALL in which case we still have the
-        // indirection cell but we should not try to optimize.
-        regNumber callThroughIndirReg = REG_NA;
-        if (!call->IsHelperCall(compiler, CORINFO_HELP_DISPATCH_INDIRECT_CALL))
-        {
-            callThroughIndirReg = getCallIndirectionCellReg(call);
-        }
-
-        if (callThroughIndirReg != REG_NA)
-        {
-            assert(call->IsR2ROrVirtualStubRelativeIndir());
-            regNumber targetAddrReg;
-            // For fast tailcalls we have already loaded the call target when processing the call node.
-            if (!call->IsFastTailCall())
-            {
-#ifdef TARGET_ARM
-                // For arm32 we've allocated an internal register to load the target into.
-                // Loading into IP takes 4 bytes (instead of potentially 2 with another register).
-                targetAddrReg = internalRegisters.GetSingle(call);
-#else
-                // For arm64 we just use IP0 and skip the internal register.
-                targetAddrReg = REG_INDIRECT_CALL_TARGET_REG;
-#endif
-
-                GetEmitter()->emitIns_R_R(ins_Load(TYP_I_IMPL), emitActualTypeSize(TYP_I_IMPL), targetAddrReg,
-                                          callThroughIndirReg);
-            }
-            else
-            {
-                targetAddrReg = internalRegisters.GetSingle(call);
-                // Register where we save call address in should not be overridden by epilog.
-                assert((genRegMask(targetAddrReg) & (RBM_INT_CALLEE_TRASH & ~RBM_LR)) == genRegMask(targetAddrReg));
-            }
-
-            // We have now generated code loading the target address from the indirection cell into `targetAddrReg`.
-            // We just need to emit "bl targetAddrReg" in this case.
-            //
-            assert(genIsValidIntReg(targetAddrReg));
-
-            // clang-format off
-            genEmitCall(emitter::EC_INDIR_R,
-                        methHnd,
-                        INDEBUG_LDISASM_COMMA(sigInfo)
-                        nullptr, // addr
-                        retSize
-                        MULTIREG_HAS_SECOND_GC_RET_ONLY_ARG(secondRetSize),
-                        di,
-                        targetAddrReg,
-                        call->IsFastTailCall());
-            // clang-format on
-        }
-        else
-        {
-            // Generate a direct call to a non-virtual user defined or helper method
-            assert(call->IsHelperCall() || (call->gtCallType == CT_USER_FUNC));
-
-            void* addr = nullptr;
-#ifdef FEATURE_READYTORUN
-            if (call->gtEntryPoint.addr != NULL)
-            {
-                assert(call->gtEntryPoint.accessType == IAT_VALUE);
-                addr = call->gtEntryPoint.addr;
-            }
-            else
-#endif // FEATURE_READYTORUN
-                if (call->IsHelperCall())
-                {
-                    CorInfoHelpFunc helperNum = compiler->eeGetHelperNum(methHnd);
-                    noway_assert(helperNum != CORINFO_HELP_UNDEF);
-
-                    void* pAddr = nullptr;
-                    addr        = compiler->compGetHelperFtn(helperNum, (void**)&pAddr);
-                    assert(pAddr == nullptr);
-                }
-                else
-                {
-                    // Direct call to a non-virtual user function.
-                    addr = call->gtDirectCallAddress;
-                }
-
-            assert(addr != nullptr);
-
-// Non-virtual direct call to known addresses
-#ifdef TARGET_ARM
-            if (!validImmForBL((ssize_t)addr))
-            {
-                regNumber tmpReg = internalRegisters.GetSingle(call);
-                instGen_Set_Reg_To_Imm(EA_HANDLE_CNS_RELOC, tmpReg, (ssize_t)addr);
-                // clang-format off
-                genEmitCall(emitter::EC_INDIR_R,
-                            methHnd,
-                            INDEBUG_LDISASM_COMMA(sigInfo)
-                            NULL,
-                            retSize,
-                            di,
-                            tmpReg,
-                            call->IsFastTailCall());
-                // clang-format on
-            }
-            else
-#endif // TARGET_ARM
-            {
-                // clang-format off
-                genEmitCall(emitter::EC_FUNC_TOKEN,
-                            methHnd,
-                            INDEBUG_LDISASM_COMMA(sigInfo)
-                            addr,
-                            retSize
-                            MULTIREG_HAS_SECOND_GC_RET_ONLY_ARG(secondRetSize),
-                            di,
-                            REG_NA,
-                            call->IsFastTailCall());
-                // clang-format on
-            }
-        }
-    }
-*/
+    // TODO-S390X: emit the call/jump for fast tail calls (see genReturn). genCall emits ordinary calls inline.
+    JITDUMP("TODO-S390X: genCallInstruction not implemented yet\n");
 }
 
 //------------------------------------------------------------------------
@@ -3565,70 +2127,13 @@ void CodeGen::genCallInstruction(GenTreeCall* call)
 //
 void CodeGen::genJmpPlaceVarArgs()
 {
+    // TODO-S390X: only needed if native varargs are ever supported; not reachable today because
+    // compFeatureVarArg() is false for this Unix target.
     _ASSERTE(!"NYI");
-/*
-    assert(compiler->info.compIsVarArgs);
-
-#ifdef TARGET_ARM64
-    regMaskTP potentialArgs = RBM_ARG_REGS;
-
-    for (unsigned varNum = 0; varNum < compiler->info.compArgsCount; varNum++)
-    {
-        const ABIPassingInformation& abiInfo = compiler->lvaGetParameterABIInfo(varNum);
-        for (unsigned i = 0; i < abiInfo.NumSegments; i++)
-        {
-            const ABIPassingSegment& segment = abiInfo.Segment(i);
-            if (segment.IsPassedInRegister())
-            {
-                potentialArgs &= ~segment.GetRegisterMask();
-            }
-        }
-    }
-
-    if (potentialArgs == RBM_NONE)
-    {
-        return;
-    }
-
-    // If we have more argument registers that weren't fixed args, then move
-    // them from their home (where we spilled them in the prolog) back to both
-    // the integer and float registers here. They may contain GC refs, so we
-    // cannot keep GC enabled while we do this.
-    GetEmitter()->emitDisableGC();
-
-    do
-    {
-        regNumber reg = genFirstRegNumFromMaskAndToggle(potentialArgs);
-
-        int regIndex = reg - REG_ARG_0;
-        assert((regIndex >= 0) && (regIndex < MAX_REG_ARG));
-
-        // In varargs methods we always save x0 to x7 as the first step in the
-        // prolog. They occupy the 8*8 bytes below the initial SP, with x7 at
-        // the top.
-        int loadOffset = (MAX_REG_ARG - regIndex) * -8;
-
-        if (isFramePointerUsed())
-        {
-            loadOffset -= genCallerSPtoFPdelta();
-        }
-        else
-        {
-            loadOffset -= genCallerSPtoInitialSPdelta();
-        }
-
-        GetEmitter()->emitIns_R_R_I(INS_ldr, EA_PTRSIZE, reg, genFramePointerReg(), loadOffset);
-
-    } while (potentialArgs != RBM_NONE);
-
-    GetEmitter()->emitEnableGC();
-#else
-    unreached();
-#endif
-*/
+    // Native varargs are only supported on Windows (see compFeatureVarArg()), so this is never reached on s390x.
 }
 
-//------------------------------------------------------------------------
+//--------------------------------------------------------------------------
 // genIntCastOverflowCheck: Generate overflow checking code for an integer cast.
 //
 // Arguments:
@@ -3746,7 +2251,7 @@ void CodeGen::genIntToIntCast(GenTreeCast* cast)
     if (desc.CheckKind() != GenIntCastDesc::CHECK_NONE)
     {
         assert(genIsValidIntReg(srcReg));
-         genIntCastOverflowCheck(cast, desc, srcReg);
+        genIntCastOverflowCheck(cast, desc, srcReg);
     }
 
     if ((desc.ExtendKind() != GenIntCastDesc::COPY) || (srcReg != dstReg))
@@ -3952,8 +2457,9 @@ void CodeGen::genCreateAndStoreGCInfo(unsigned            codeSize,
                                       unsigned            prologSize,
                                       unsigned epilogSize DEBUGARG(void* codePtr))
 {
-    return;
-    _ASSERTE(!"NYI");
+    // TODO-S390X: GC info is not generated yet. The commented-out code below is the generic GcInfoEncoder
+    // flow that s390x will need.
+    JITDUMP("TODO-S390X: genCreateAndStoreGCInfo not implemented yet\n");
 /*
     IAllocator*    allowZeroAlloc = new (compiler, CMK_GC) CompIAllocator(compiler->getAllocatorGC());
     GcInfoEncoder* gcInfoEncoder  = new (compiler, CMK_GC)
@@ -3974,47 +2480,6 @@ void CodeGen::genCreateAndStoreGCInfo(unsigned            codeSize,
 
     // Now we can actually use those slot ID's to declare live ranges.
     gcInfo.gcMakeRegPtrTable(gcInfoEncoder, codeSize, prologSize, GCInfo::MAKE_REG_PTR_MODE_DO_WORK, &callCnt);
-
-#ifdef TARGET_ARM64
-
-    if (compiler->opts.compDbgEnC)
-    {
-        // what we have to preserve is called the "frame header" (see comments in VM\eetwain.cpp)
-        // which is:
-        //  -return address (saved lr)
-        //  -saved off FP
-        //  -all callee-preserved registers in case of varargs
-        //  -saved bool for synchronized methods
-
-        int preservedAreaSize = (2 + genCountBits((uint64_t)RBM_ENC_CALLEE_SAVED)) * REGSIZE_BYTES;
-
-        if (compiler->info.compIsVarArgs)
-        {
-            // Varargs save all int registers between saved registers and PSP.
-            preservedAreaSize += MAX_REG_ARG * REGSIZE_BYTES;
-        }
-
-        if (compiler->info.compFlags & CORINFO_FLG_SYNCH)
-        {
-            // bool in synchronized methods that tracks whether the lock has been taken (takes a full pointer sized
-            // slot)
-            preservedAreaSize += TARGET_POINTER_SIZE;
-
-            // Verify that MonAcquired bool is at the bottom of the frame header
-            assert(compiler->lvaGetCallerSPRelativeOffset(compiler->lvaMonAcquired) == -preservedAreaSize);
-        }
-
-        // Used to signal both that the method is compiled for EnC, and also the size of the block at the top of the
-        // frame
-        gcInfoEncoder->SetSizeOfEditAndContinuePreservedArea(preservedAreaSize);
-        gcInfoEncoder->SetSizeOfEditAndContinueFixedStackFrame(genTotalFrameSize());
-
-        JITDUMP("EnC info:\n");
-        JITDUMP("  EnC preserved area size = %d\n", preservedAreaSize);
-        JITDUMP("  Fixed stack frame size = %d\n", genTotalFrameSize());
-    }
-
-#endif // TARGET_ARM64
 
     if (compiler->opts.IsReversePInvoke())
     {
@@ -4117,46 +2582,6 @@ void CodeGen::inst_SETCC(GenCondition condition, var_types type, regNumber dstRe
     GetEmitter()->emitIns_J(branchIns, nullptr, 1);
     GetEmitter()->emitIns_R_I(INS_lgfi, EA_4BYTE, dstReg, 0, INS_OPTS_NONE,
                               INS_SCALABLE_OPTS_NONE DEBUGARG(0) DEBUGARG(GTF_EMPTY));
-/*
-    assert(varTypeIsIntegral(type));
-    assert(genIsValidIntReg(dstReg));
-
-#ifdef TARGET_ARM64
-    const GenConditionDesc& desc = GenConditionDesc::Get(condition);
-
-    inst_SET(desc.jumpKind1, dstReg);
-
-    if (desc.oper != GT_NONE)
-    {
-        BasicBlock* labelNext = genCreateTempLabel();
-        inst_JMP((desc.oper == GT_OR) ? desc.jumpKind1 : emitter::emitReverseJumpKind(desc.jumpKind1), labelNext);
-        inst_SET(desc.jumpKind2, dstReg);
-        genDefineTempLabel(labelNext);
-    }
-#else
-    // Emit code like that:
-    //   ...
-    //   bgt True
-    //   movs rD, #0
-    //   b Next
-    // True:
-    //   movs rD, #1
-    // Next:
-    //   ...
-
-    BasicBlock* labelTrue = genCreateTempLabel();
-    inst_JCC(condition, labelTrue);
-
-    GetEmitter()->emitIns_R_I(INS_mov, emitActualTypeSize(type), dstReg, 0);
-
-    BasicBlock* labelNext = genCreateTempLabel();
-    GetEmitter()->emitIns_J(INS_b, labelNext);
-
-    genDefineTempLabel(labelTrue);
-    GetEmitter()->emitIns_R_I(INS_mov, emitActualTypeSize(type), dstReg, 1);
-    genDefineTempLabel(labelNext);
-#endif
-*/
 }
 
 //------------------------------------------------------------------------
@@ -4176,39 +2601,10 @@ void CodeGen::instGen_MemoryBarrier(BarrierKind barrierKind)
     // s390x has strong memory ordering -- most barriers are no-ops.
     // A full barrier can use BCR 15,0 (serialization) if needed later.
 
-	return;
-
-    // Avoid emitting redundant memory barriers on arm64 if they belong to the same IG
-    // and there were no memory accesses in-between them
-/*    emitter::instrDesc* lastMemBarrier = GetEmitter()->emitLastMemBarrier;
-    if ((lastMemBarrier != nullptr) && compiler->opts.OptimizationEnabled())
-    {
-        BarrierKind prevBarrierKind = BARRIER_FULL;
-        if (lastMemBarrier->idSmallCns() == INS_BARRIER_ISHLD)
-        {
-            prevBarrierKind = BARRIER_LOAD_ONLY;
-        }
-        else
-        {
-            // Currently we only emit two kinds of barriers on arm64:
-            //  ISH   - Full (inner shareable domain)
-            //  ISHLD - LoadOnly (inner shareable domain)
-            assert(lastMemBarrier->idSmallCns() == INS_BARRIER_ISH);
-        }
-
-        if ((prevBarrierKind == BARRIER_LOAD_ONLY) && (barrierKind == BARRIER_FULL))
-        {
-            // Previous memory barrier: load-only, current: full
-            // Upgrade the previous one to full
-            assert((prevBarrierKind == BARRIER_LOAD_ONLY) && (barrierKind == BARRIER_FULL));
-            lastMemBarrier->idSmallCns(INS_BARRIER_ISH);
-        }
-    }
-    else
-    {
-        GetEmitter()->emitIns_BARR(INS_dmb, barrierKind == BARRIER_LOAD_ONLY ? INS_BARRIER_ISHLD : INS_BARRIER_ISH);
-    }
-*/
+    // TODO-S390X: s390x has strong memory ordering, so no barrier is emitted yet.
+    //  - BARRIER_LOAD_ONLY needs nothing.
+    //  - BARRIER_FULL may need a serialization instruction (BCR 14,0 / BCR 15,0)
+    //    to order a store before a subsequent load.
 }
 
 // TODO-S390X: On main, CORINFO_HELP_ASSIGN_BYREF and genCodeForCpObj are gone
@@ -4362,35 +2758,6 @@ void CodeGen::genScaledAdd(emitAttr attr, regNumber targetReg, regNumber baseReg
     }
 }
 
-//------------------------------------------------------------------------
-// genCodeForMulLong: Generates code for int*int->long multiplication.
-//
-// Arguments:
-//    mul - the GT_MUL_LONG node
-//
-// Return Value:
-//    None.
-//
-/*
-void CodeGen::genCodeForMulLong(GenTreeOp* mul)
-{
-    _ASSERTE(!"NYI");
-    assert(mul->OperIs(GT_MUL_LONG));
-
-    genConsumeOperands(mul);
-
-    regNumber   srcReg1 = mul->gtGetOp1()->GetRegNum();
-    regNumber   srcReg2 = mul->gtGetOp2()->GetRegNum();
-    instruction ins     = mul->IsUnsigned() ? INS_umull : INS_smull;
-#ifdef TARGET_ARM
-    GetEmitter()->emitIns_R_R_R_R(ins, EA_4BYTE, mul->GetRegNum(), mul->AsMultiRegOp()->gtOtherReg, srcReg1, srcReg2);
-#else
-    GetEmitter()->emitIns_R_R_R(ins, EA_4BYTE, mul->GetRegNum(), srcReg1, srcReg2);
-#endif
-
-    genProduceReg(mul);
-}
-*/
 
 static instruction ins3RegTo2Reg(instruction ins)
 {
@@ -4891,67 +3258,22 @@ void CodeGen::genLeaInstruction(GenTreeAddrMode* lea)
 void CodeGen::genSIMDSplitReturn(GenTree* src, ReturnTypeDesc* retTypeDesc)
 {
     _ASSERTE(!"NYI");
-/*
-    assert(varTypeIsSIMD(src));
-    assert(src->isUsedFromReg());
-    regNumber srcReg = src->GetRegNum();
-
-    // Treat src register as a homogeneous vector with element size equal to the reg size
-    // Insert pieces in order
-    unsigned regCount = retTypeDesc->GetReturnRegCount();
-    for (unsigned i = 0; i < regCount; ++i)
-    {
-        var_types type = retTypeDesc->GetReturnRegType(i);
-        regNumber reg  = retTypeDesc->GetABIReturnReg(i, compiler->info.compCallConv);
-        if (varTypeIsFloating(type))
-        {
-            // If the register piece is to be passed in a floating point register
-            // Use a vector mov element instruction
-            // reg is not a vector, so it is in the first element reg[0]
-            // mov reg[0], src[i]
-            // This effectively moves from `src[i]` to `reg[0]`, upper bits of reg remain unchanged
-            // For the case where src == reg, since we are only writing reg[0], as long as we iterate
-            // so that src[0] is consumed before writing reg[0], we do not need a temporary.
-            GetEmitter()->emitIns_R_R_I_I(INS_mov, emitTypeSize(type), reg, srcReg, 0, i);
-        }
-        else
-        {
-            // If the register piece is to be passed in an integer register
-            // Use a vector mov to general purpose register instruction
-            // mov reg, src[i]
-            // This effectively moves from `src[i]` to `reg`
-            GetEmitter()->emitIns_R_R_I(INS_mov, emitTypeSize(type), reg, srcReg, i);
-        }
-    }
-*/
+    // TODO-S390X: only reached when both FEATURE_SIMD and FEATURE_MULTIREG_RET are enabled
+    // (both off today). Needed only if the s390x ABI returns a SIMD value in several registers;
+    // if it returns it in one vector register, this function can be removed.
 }
 #endif // FEATURE_SIMD
 //------------------------------------------------------------------------
 // genSaveCalleeSavedRegistersHelp: Save the callee-saved registers in 'regsToSaveMask' to the stack frame
-// in the function or funclet prolog. Registers are saved in register number order from low addresses
-// to high addresses. This means that integer registers are saved at lower addresses than floatint-point/SIMD
-// registers.
+// in the function prolog.
 //
-// If establishing frame pointer chaining, it must be done after saving the callee-saved registers.
-//
-// We can only use the instructions that are allowed by the unwind codes. The caller ensures that
-// there is enough space on the frame to store these registers, and that the store instructions
-// we need to use (SD) are encodable with the stack-pointer immediate offsets we need to use.
-//
-// The caller can tell us to fold in a stack pointer adjustment, which we will do with the first instruction.
-// Note that the stack pointer adjustment must be by a multiple of 16 to preserve the invariant that the
-// stack pointer is always 16 byte aligned. If we are saving an odd number of callee-saved
-// registers, though, we will have an empty alignment slot somewhere. It turns out we will put
-// it below (at a lower address) the callee-saved registers, as that is currently how we
-// do frame layout. This means that the first stack offset will be 8 and the stack pointer
-// adjustment must be done by an ADDI (or ADD), and not folded in to a pre-indexed store.
+// Integer registers are stored with 'stg' in register number order, starting at 'lowestCalleeSavedOffset'
+// from SP. Floating-point registers are stored with 'std' in register number order, starting at the
+// hard-coded offset 128 (inside the 160-byte register save area).
 //
 // Arguments:
 //    regsToSaveMask          - The mask of callee-saved registers to save. If empty, this function does nothing.
-//    lowestCalleeSavedOffset - The offset from SP that is the beginning of the callee-saved register area. Note that
-//
-// Notes:
-//    The save set can not contain FP/RA in which case FP/RA is saved along with the other callee-saved registers.
+//    lowestCalleeSavedOffset - The offset from SP at which the first integer register is stored.
 //
 void CodeGen::genSaveCalleeSavedRegistersHelp(regMaskTP regsToSaveMask, int lowestCalleeSavedOffset)
 {
@@ -5167,83 +3489,9 @@ void CodeGen::genFnEpilog(BasicBlock* block)
             // the same descriptor with some minor adjustments.
             assert(methHnd != nullptr);
             assert(addrInfo.addr != nullptr);
-
-#ifdef TARGET_ARMARCH
-            emitter::EmitCallType callType;
-            void*                 addr;
-            regNumber             indCallReg;
-            switch (addrInfo.accessType)
-            {
-                case IAT_VALUE:
-                    if (validImmForBL((ssize_t)addrInfo.addr))
-                    {
-                        // Simple direct call
-                        callType   = emitter::EC_FUNC_TOKEN;
-                        addr       = addrInfo.addr;
-                        indCallReg = REG_NA;
-                        break;
-                    }
-
-                    // otherwise the target address doesn't fit in an immediate
-                    // so we have to burn a register...
-                    FALLTHROUGH;
-
-                case IAT_PVALUE:
-                    // Load the address into a register, load indirect and call  through a register
-                    // We have to use R12 since we assume the argument registers are in use
-                    callType   = emitter::EC_INDIR_R;
-                    indCallReg = REG_INDIRECT_CALL_TARGET_REG;
-                    addr       = NULL;
-                    instGen_Set_Reg_To_Imm(EA_HANDLE_CNS_RELOC, indCallReg, (ssize_t)addrInfo.addr);
-                    if (addrInfo.accessType == IAT_PVALUE)
-                    {
-                        GetEmitter()->emitIns_R_R_I(INS_ldr, EA_PTRSIZE, indCallReg, indCallReg, 0);
-                        regSet.verifyRegUsed(indCallReg);
-                    }
-                    break;
-
-                case IAT_RELPVALUE:
-                {
-                    // Load the address into a register, load relative indirect and call through a register
-                    // We have to use R12 since we assume the argument registers are in use
-                    // LR is used as helper register right before it is restored from stack, thus,
-                    // all relative address calculations are performed before LR is restored.
-                    callType   = emitter::EC_INDIR_R;
-                    indCallReg = REG_R12;
-                    addr       = NULL;
-
-                    regSet.verifyRegUsed(indCallReg);
-                    break;
-                }
-
-                case IAT_PPVALUE:
-                default:
-                    NO_WAY("Unsupported JMP indirection");
-            }
-
-            /* Simply emit a jump to the methodHnd. This is similar to a call so we can use
-             * the same descriptor with some minor adjustments.
-             */
-
-            // clang-format off
-            GetEmitter()->emitIns_Call(callType,
-                                       methHnd,
-                                       INDEBUG_LDISASM_COMMA(nullptr)
-                                       addr,
-                                       0,          // argSize
-                                       EA_UNKNOWN  // retSize
-                                           MULTIREG_HAS_SECOND_GC_RET_ONLY_ARG(EA_UNKNOWN), // secondRetSize
-                                       gcInfo.gcVarPtrSetCur,
-                                       gcInfo.gcRegGCrefSetCur,
-                                       gcInfo.gcRegByrefSetCur,
-                                       DebugInfo(),
-                                       indCallReg,    // ireg
-                                       REG_NA,        // xreg
-                                       0,             // xmul
-                                       0,             // disp
-                                       true);         // isJump
-            // clang-format on
-#endif // TARGET_ARMARCH
+	    // TODO-S390X: GT_JMP epilog is not implemented yet. The jump to 'addrInfo' must be
+            // emitted here after the callee-saved registers are restored.
+            _ASSERTE(!"NYI");
         }
 #if FEATURE_FASTTAILCALL
         else
@@ -5254,25 +3502,16 @@ void CodeGen::genFnEpilog(BasicBlock* block)
     }
     else
     {
-#ifdef TARGET_ARM
-        if (!genUsedPopToReturn)
-        {
-            // If we did not use a pop to return, then we did a "pop {..., lr}" instead of "pop {..., pc}",
-            // so we need a "bx lr" instruction to return from the function.
-            inst_RV(INS_bx, REG_LR, TYP_I_IMPL);
-            compiler->unwindBranch16();
-        }
-#else  // TARGET_ARM64
 	int totalFrameSize = genTotalFrameSize();
         regNumber lmgBase = compiler->compLocallocUsed ? REG_FPBASE : REG_SPBASE;
         GetEmitter()->emitIns_R_R_R_I(INS_lmg, EA_PTRSIZE, REG_FP, REG_SP, lmgBase, totalFrameSize + 88);
         inst_RV(INS_ret, REG_LR, TYP_I_IMPL);
         compiler->unwindReturn(REG_LR);
-#endif // TARGET_ARM64
     }
 
     compiler->unwindEndEpilog();
 }
+
 //-----------------------------------------------------------------------------------
 // genProfilingLeaveCallback: Generate the profiling function leave or tailcall callback.
 // Technically, this is not part of the epilog; it is called when we are generating code for a GT_RETURN node.
@@ -5286,38 +3525,8 @@ void CodeGen::genFnEpilog(BasicBlock* block)
 void CodeGen::genProfilingLeaveCallback(unsigned helper)
 {
     _ASSERTE(!"NYI");
-#if 0
-    assert((helper == CORINFO_HELP_PROF_FCN_LEAVE) || (helper == CORINFO_HELP_PROF_FCN_TAILCALL));
-
-    if (!compiler->compIsProfilerHookNeeded())
-    {
-        return;
-    }
-
-    compiler->info.compProfilerCallback = true;
-
-    if (compiler->compProfilerMethHndIndirected)
-    {
-        instGen_Set_Reg_To_Imm(EA_PTR_DSP_RELOC, REG_PROFILER_LEAVE_ARG_FUNC_ID,
-                               (ssize_t)compiler->compProfilerMethHnd);
-        GetEmitter()->emitIns_R_R(INS_ldr, EA_PTRSIZE, REG_PROFILER_LEAVE_ARG_FUNC_ID, REG_PROFILER_LEAVE_ARG_FUNC_ID);
-    }                    
-    else
-    {
-        instGen_Set_Reg_To_Imm(EA_PTRSIZE, REG_PROFILER_LEAVE_ARG_FUNC_ID, (ssize_t)compiler->compProfilerMethHnd);
-    }
-    
-    gcInfo.gcMarkRegSetNpt(RBM_PROFILER_LEAVE_ARG_FUNC_ID);
-    
-    int callerSPOffset = compiler->lvaToCallerSPRelativeOffset(0, isFramePointerUsed());
-    genInstrWithConstant(INS_add, EA_PTRSIZE, REG_PROFILER_LEAVE_ARG_CALLER_SP, genFramePointerReg(),
-                         (ssize_t)(-callerSPOffset), REG_PROFILER_LEAVE_ARG_CALLER_SP);
-    
-    gcInfo.gcMarkRegSetNpt(RBM_PROFILER_LEAVE_ARG_CALLER_SP);
-
-    genEmitHelperCall(helper, 0, EA_UNKNOWN);
-#endif
 }
+
 /*****************************************************************************
  *
  *  Generates code for an EH funclet epilog.
@@ -5339,142 +3548,6 @@ void CodeGen::genFuncletEpilog()
     inst_RV(INS_ret, REG_LR, TYP_I_IMPL);
 
     compiler->unwindEndEpilog();
-
-
-#if 0
-    bool unwindStarted = false;
-
-    if (!unwindStarted)
-    {
-        // We can delay this until we know we'll generate an unwindable instruction, if necessary.
-        compiler->unwindBegEpilog();
-        unwindStarted = true;
-    }
-
-    regMaskTP maskRestoreRegsFloat = genFuncletInfo.fiSaveRegs & RBM_ALLFLOAT;
-    regMaskTP maskRestoreRegsInt   = genFuncletInfo.fiSaveRegs & ~maskRestoreRegsFloat;
-
-    // Funclets must always save LR and FP, since when we have funclets we must have an FP frame.
-    assert((maskRestoreRegsInt & RBM_LR) != 0);
-    assert((maskRestoreRegsInt & RBM_FP) != 0);
-
-    if ((genFuncletInfo.fiFrameType == 3) || (genFuncletInfo.fiFrameType == 5))
-    {
-        // Note that genFuncletInfo.fiSpDelta2 is always a non-positive value
-        assert(genFuncletInfo.fiSpDelta2 <= 0);
-
-        // generate add SP,SP,imm
-        if (genFuncletInfo.fiSpDelta2 < 0)
-        {
-            genStackPointerAdjustment(-genFuncletInfo.fiSpDelta2, REG_R2, nullptr, /* reportUnwindData */ true);
-        }
-        else
-        {
-            // we should only zee zero SpDelta2 with osr.
-            assert(compiler->opts.IsOSR());
-        }
-    }
-
-    regMaskTP regsToRestoreMask = maskRestoreRegsInt | maskRestoreRegsFloat;
-    if ((genFuncletInfo.fiFrameType == 1) || (genFuncletInfo.fiFrameType == 2) || (genFuncletInfo.fiFrameType == 3))
-    {
-        regsToRestoreMask &= ~(RBM_LR | RBM_FP); // We restore FP/LR at the end
-    }
-    int lowestCalleeSavedOffset = genFuncletInfo.fiSP_to_CalleeSave_delta + genFuncletInfo.fiSpDelta2;
-    genRestoreCalleeSavedRegistersHelp(regsToRestoreMask, lowestCalleeSavedOffset, 0);
-
-    if (genFuncletInfo.fiFrameType == 1)
-    {
-        // With OSR we may see large values for fiSpDelta1
-        //
-        if (compiler->opts.IsOSR())
-        {
-            GetEmitter()->emitIns_R_R_R_I(INS_ldp, EA_PTRSIZE, REG_FP, REG_LR, REG_SPBASE, 0);
-            compiler->unwindSaveRegPair(REG_FP, REG_LR, 0);
-
-            genStackPointerAdjustment(-genFuncletInfo.fiSpDelta1, REG_SCRATCH, nullptr, /* reportUnwindData */ true);
-        }
-        else
-        {
-            GetEmitter()->emitIns_R_R_R_I(INS_ldp, EA_PTRSIZE, REG_FP, REG_LR, REG_SPBASE, -genFuncletInfo.fiSpDelta1,
-                                          INS_OPTS_POST_INDEX);
-            compiler->unwindSaveRegPairPreindexed(REG_FP, REG_LR, genFuncletInfo.fiSpDelta1);
-        }
-
-        assert(genFuncletInfo.fiSpDelta2 == 0);
-        assert(genFuncletInfo.fiSP_to_FPLR_save_delta == 0);
-    }
-    else if (genFuncletInfo.fiFrameType == 2)
-    {
-        GetEmitter()->emitIns_R_R_R_I(INS_ldp, EA_PTRSIZE, REG_FP, REG_LR, REG_SPBASE,
-                                      genFuncletInfo.fiSP_to_FPLR_save_delta);
-        compiler->unwindSaveRegPair(REG_FP, REG_LR, genFuncletInfo.fiSP_to_FPLR_save_delta);
-
-        // fiFrameType==2 constraints:
-        assert(genFuncletInfo.fiSpDelta1 < 0);
-        assert(genFuncletInfo.fiSpDelta1 >= -512);
-
-        // generate add SP,SP,imm
-        genStackPointerAdjustment(-genFuncletInfo.fiSpDelta1, REG_NA, nullptr, /* reportUnwindData */ true);
-
-        assert(genFuncletInfo.fiSpDelta2 == 0);
-    }
-    else if (genFuncletInfo.fiFrameType == 3)
-    {
-        // With OSR we may see large values for fiSpDelta1
-        //
-        if (compiler->opts.IsOSR())
-        {
-            GetEmitter()->emitIns_R_R_R_I(INS_ldp, EA_PTRSIZE, REG_FP, REG_LR, REG_SPBASE, 0);
-            compiler->unwindSaveRegPair(REG_FP, REG_LR, 0);
-
-            genStackPointerAdjustment(-genFuncletInfo.fiSpDelta1, REG_SCRATCH, nullptr, /* reportUnwindData */ true);
-        }
-        else
-        {
-            GetEmitter()->emitIns_R_R_R_I(INS_ldp, EA_PTRSIZE, REG_FP, REG_LR, REG_SPBASE, -genFuncletInfo.fiSpDelta1,
-                                          INS_OPTS_POST_INDEX);
-            compiler->unwindSaveRegPairPreindexed(REG_FP, REG_LR, genFuncletInfo.fiSpDelta1);
-        }
-    }
-    else if (genFuncletInfo.fiFrameType == 4)
-    {
-        // fiFrameType==4 constraints:
-        assert(genFuncletInfo.fiSpDelta1 < 0);
-        assert(genFuncletInfo.fiSpDelta1 >= -512);
-
-        // generate add SP,SP,imm
-        genStackPointerAdjustment(-genFuncletInfo.fiSpDelta1, REG_NA, nullptr, /* reportUnwindData */ true);
-
-        assert(genFuncletInfo.fiSpDelta2 == 0);
-    }
-    else
-    {
-        assert(genFuncletInfo.fiFrameType == 5);
-        // Same work as fiFrameType==4, but different asserts.
-
-        assert(genFuncletInfo.fiSpDelta1 < 0);
-
-        // With OSR we may see large values for fiSpDelta1 as the funclet
-        // frame currently must pad with the Tier0 frame size.
-        //
-        if (compiler->opts.IsOSR())
-        {
-            genStackPointerAdjustment(-genFuncletInfo.fiSpDelta1, REG_SCRATCH, nullptr, /* reportUnwindData */ true);
-        }
-        else
-        {
-            // generate add SP,SP,imm
-            assert(genFuncletInfo.fiSpDelta1 >= -240);
-            genStackPointerAdjustment(-genFuncletInfo.fiSpDelta1, REG_NA, nullptr, /* reportUnwindData */ true);
-        }
-    }
-
-    inst_RV(INS_ret, REG_LR, TYP_I_IMPL);
-    compiler->unwindReturn(REG_LR);
-
-    compiler->unwindEndEpilog();
-#endif
 }
 
 //------------------------------------------------------------------------
@@ -5605,210 +3678,16 @@ void CodeGen::genCaptureFuncletPrologEpilogInfo()
     unsigned frameSize = roundUp(S390X_REG_SAVE_AREA_SIZE + compiler->lvaOutgoingArgSpaceSize, (unsigned)STACK_ALIGN);
 
     genFuncletInfo.fiSpDelta = -(int)frameSize;
-
-#if 0
-    unsigned const PSPSize = (compiler->lvaPSPSym != BAD_VAR_NUM) ? REGSIZE_BYTES : 0;
-
-    // Because a method and funclets must have the same caller-relative PSPSym offset,
-    // if there is a PSPSym, we have to pad the funclet frame size for OSR.
-    //
-    unsigned osrPad = 0;
-    if (compiler->opts.IsOSR() && (PSPSize > 0))
-    {
-        osrPad = compiler->info.compPatchpointInfo->TotalFrameSize();
-
-        // OSR pad must be already aligned to stack size.
-        assert((osrPad % STACK_ALIGN) == 0);
-    }
-
-    genFuncletInfo.fiFunction_CallerSP_to_FP_delta = genCallerSPtoFPdelta() - osrPad;
-
-    regMaskTP rsMaskSaveRegs = regSet.rsMaskCalleeSaved;
-        assert((rsMaskSaveRegs & RBM_LR) != 0);
-    assert((rsMaskSaveRegs & RBM_FP) != 0);
-
-    unsigned saveRegsCount       = genCountBits(rsMaskSaveRegs);
-    unsigned saveRegsPlusPSPSize = saveRegsCount * REGSIZE_BYTES + PSPSize;
-    if (compiler->info.compIsVarArgs)
-    {
-        // For varargs we always save all of the integer register arguments
-        // so that they are contiguous with the incoming stack arguments.
-        saveRegsPlusPSPSize += MAX_REG_ARG * REGSIZE_BYTES;
-    }
-
-    if (compiler->lvaMonAcquired != BAD_VAR_NUM && !compiler->opts.IsOSR())
-    {
-        // We furthermore allocate the "monitor acquired" bool between PSP and
-        // the saved registers because this is part of the EnC header.
-        // Note that OSR methods reuse the monitor bool created by tier 0.
-        saveRegsPlusPSPSize += compiler->lvaLclSize(compiler->lvaMonAcquired);
-    }
-
-    unsigned const saveRegsPlusPSPSizeAligned = roundUp(saveRegsPlusPSPSize, STACK_ALIGN);
-
-    assert(compiler->lvaOutgoingArgSpaceSize % REGSIZE_BYTES == 0);
-    unsigned const outgoingArgSpaceAligned = roundUp(compiler->lvaOutgoingArgSpaceSize, STACK_ALIGN);
-
-    // If do two SP adjustments, each one must be aligned. This represents the largest possible stack size, if two
-    // separate alignment slots are required.
-    unsigned const twoSpAdjustmentFuncletFrameSizeAligned =
-        osrPad + saveRegsPlusPSPSizeAligned + outgoingArgSpaceAligned;
-    assert((twoSpAdjustmentFuncletFrameSizeAligned % STACK_ALIGN) == 0);
-
-    int SP_to_FPLR_save_delta;
-    int SP_to_PSP_slot_delta;
-    int CallerSP_to_PSP_slot_delta;
-
-    // Are we stressing frame type 5? Don't do it unless we have non-zero outgoing arg space.
-    const bool useFrameType5 =
-        genSaveFpLrWithAllCalleeSavedRegisters && genForceFuncletFrameType5 && (compiler->lvaOutgoingArgSpaceSize > 0);
-
-    if ((twoSpAdjustmentFuncletFrameSizeAligned <= 512) && !useFrameType5)
-    {
-        unsigned const oneSpAdjustmentFuncletFrameSize =
-            osrPad + saveRegsPlusPSPSize + compiler->lvaOutgoingArgSpaceSize;
-        unsigned const oneSpAdjustmentFuncletFrameSizeAligned = roundUp(oneSpAdjustmentFuncletFrameSize, STACK_ALIGN);
-        assert(oneSpAdjustmentFuncletFrameSizeAligned <= twoSpAdjustmentFuncletFrameSizeAligned);
-
-        unsigned const oneSpAdjustmentFuncletFrameSizeAlignmentPad =
-            oneSpAdjustmentFuncletFrameSizeAligned - oneSpAdjustmentFuncletFrameSize;
-        assert((oneSpAdjustmentFuncletFrameSizeAlignmentPad == 0) ||
-               (oneSpAdjustmentFuncletFrameSizeAlignmentPad == REGSIZE_BYTES));
-
-        if (genSaveFpLrWithAllCalleeSavedRegisters)
-        {
-            SP_to_FPLR_save_delta = oneSpAdjustmentFuncletFrameSizeAligned - (2 /* FP, LR */ * REGSIZE_BYTES);
-            if (compiler->info.compIsVarArgs)
-            {
-                SP_to_FPLR_save_delta -= MAX_REG_ARG * REGSIZE_BYTES;
-            }
-
-            SP_to_PSP_slot_delta = compiler->lvaOutgoingArgSpaceSize + oneSpAdjustmentFuncletFrameSizeAlignmentPad;
-            CallerSP_to_PSP_slot_delta = -(int)(osrPad + saveRegsPlusPSPSize);
-
-            genFuncletInfo.fiFrameType = 4;
-        }
-        else
-        {
-            SP_to_FPLR_save_delta = compiler->lvaOutgoingArgSpaceSize;
-            SP_to_PSP_slot_delta =
-                SP_to_FPLR_save_delta + 2 /* FP, LR */ * REGSIZE_BYTES + oneSpAdjustmentFuncletFrameSizeAlignmentPad;
-            CallerSP_to_PSP_slot_delta = -(int)(osrPad + saveRegsPlusPSPSize - 2 /* FP, LR */ * REGSIZE_BYTES);
-
-            if (compiler->lvaOutgoingArgSpaceSize == 0)
-            {
-                genFuncletInfo.fiFrameType = 1;
-            }
-            else
-            {
-                genFuncletInfo.fiFrameType = 2;
-            }
-        }
-
-        genFuncletInfo.fiSpDelta1 = -(int)oneSpAdjustmentFuncletFrameSizeAligned;
-        genFuncletInfo.fiSpDelta2 = 0;
-
-        assert(genFuncletInfo.fiSpDelta1 + genFuncletInfo.fiSpDelta2 == -(int)oneSpAdjustmentFuncletFrameSizeAligned);
-    }
-    else
-    {
-        unsigned const saveRegsPlusPSPAlignmentPad = saveRegsPlusPSPSizeAligned - saveRegsPlusPSPSize;
-        assert((saveRegsPlusPSPAlignmentPad == 0) || (saveRegsPlusPSPAlignmentPad == REGSIZE_BYTES));
-
-        if (genSaveFpLrWithAllCalleeSavedRegisters)
-        {
-            SP_to_FPLR_save_delta = twoSpAdjustmentFuncletFrameSizeAligned - (2 /* FP, LR */ * REGSIZE_BYTES);
-            if (compiler->info.compIsVarArgs)
-            {
-                SP_to_FPLR_save_delta -= MAX_REG_ARG * REGSIZE_BYTES;
-            }
-
-            SP_to_PSP_slot_delta       = outgoingArgSpaceAligned + saveRegsPlusPSPAlignmentPad;
-            CallerSP_to_PSP_slot_delta = -(int)(osrPad + saveRegsPlusPSPSize);
-
-            genFuncletInfo.fiFrameType = 5;
-        }
-        else
-        {
-            SP_to_FPLR_save_delta = outgoingArgSpaceAligned;
-            SP_to_PSP_slot_delta = SP_to_FPLR_save_delta + 2 /* FP, LR */ * REGSIZE_BYTES + saveRegsPlusPSPAlignmentPad;
-            CallerSP_to_PSP_slot_delta = -(int)(osrPad + saveRegsPlusPSPSizeAligned - 2 /* FP, LR */ * REGSIZE_BYTES -
-			                                                  saveRegsPlusPSPAlignmentPad);
-
-            genFuncletInfo.fiFrameType = 3;
-        }
-
-        genFuncletInfo.fiSpDelta1 = -(int)(osrPad + saveRegsPlusPSPSizeAligned);
-        genFuncletInfo.fiSpDelta2 = -(int)outgoingArgSpaceAligned;
-
-        assert(genFuncletInfo.fiSpDelta1 + genFuncletInfo.fiSpDelta2 == -(int)twoSpAdjustmentFuncletFrameSizeAligned);
-    }
-
-    /* Now save it for future use */
-
-    genFuncletInfo.fiSaveRegs                   = rsMaskSaveRegs;
-    genFuncletInfo.fiSP_to_FPLR_save_delta      = SP_to_FPLR_save_delta;
-    genFuncletInfo.fiSP_to_PSP_slot_delta       = SP_to_PSP_slot_delta;
-    genFuncletInfo.fiSP_to_CalleeSave_delta     = SP_to_PSP_slot_delta + PSPSize;
-    genFuncletInfo.fiCallerSP_to_PSP_slot_delta = CallerSP_to_PSP_slot_delta;
-
-#ifdef DEBUG
-    if (verbose)
-    {
-        printf("\n");
-        printf("Funclet prolog / epilog info\n");
-        printf("                        Save regs: ");
-        dspRegMask(genFuncletInfo.fiSaveRegs);
-        printf("\n");
-        if (compiler->opts.IsOSR())
-        {
-            printf("                          OSR Pad: %d\n", osrPad);
-        }
-        printf("  SP to FP/LR save location delta: %d\n", genFuncletInfo.fiSP_to_FPLR_save_delta);
-        printf("             SP to PSP slot delta: %d\n", genFuncletInfo.fiSP_to_PSP_slot_delta);
-        printf("    SP to callee-saved area delta: %d\n", genFuncletInfo.fiSP_to_CalleeSave_delta);
-        printf("      Caller SP to PSP slot delta: %d\n", genFuncletInfo.fiCallerSP_to_PSP_slot_delta);
-        printf("                       Frame type: %d\n", genFuncletInfo.fiFrameType);
-        printf("                       SP delta 1: %d\n", genFuncletInfo.fiSpDelta1);
-        printf("                       SP delta 2: %d\n", genFuncletInfo.fiSpDelta2);
-
-        if (compiler->lvaPSPSym != BAD_VAR_NUM)
-        {
-            if (CallerSP_to_PSP_slot_delta != compiler->lvaGetCallerSPRelativeOffset(compiler->lvaPSPSym)) // for
-                                                                                                           // debugging
-            {
-                printf("lvaGetCallerSPRelativeOffset(lvaPSPSym): %d\n",
-                       compiler->lvaGetCallerSPRelativeOffset(compiler->lvaPSPSym));
-            }
-        }
-    }
-
-    assert(genFuncletInfo.fiSP_to_FPLR_save_delta >= 0);
-    assert(genFuncletInfo.fiSP_to_PSP_slot_delta >= 0);
-    assert(genFuncletInfo.fiSP_to_CalleeSave_delta >= 0);
-    assert(genFuncletInfo.fiCallerSP_to_PSP_slot_delta <= 0);
-
-    if (compiler->lvaPSPSym != BAD_VAR_NUM)
-    {
-        assert(genFuncletInfo.fiCallerSP_to_PSP_slot_delta ==
-               compiler->lvaGetCallerSPRelativeOffset(compiler->lvaPSPSym)); // same offset used in main function and
-                                                                             // funclet!
-    }
-#endif // DEBUG
-#endif
+    JITDUMP("TODO-S390X: genCaptureFuncletPrologEpilogInfo is not implemented\n");
 }
 
 //------------------------------------------------------------------------
-// genInstrWithConstant:   we will typically generate one instruction
+// genInstrWithConstant: emit 'ins reg1, reg2, imm'. If the immediate cannot be
+// encoded directly, compute 'reg2 + imm' in 'tmpReg' and use that as the base.
 //
-//    ins  reg1, reg2, imm
-//
-// However the imm might not fit as a directly encodable immediate,
-// when it doesn't fit we generate extra instruction(s) that sets up
-// the 'regTmp' with the proper immediate value.
-//
-//     mov  regTmp, imm
-//     ins  reg1, reg2, regTmp
+//     lgfi/lghi tmpReg, imm
+//     agr       tmpReg, reg2
+//     ins       reg1, 0(tmpReg)
 //
 // Arguments:
 //    ins                 - instruction
@@ -5835,6 +3714,9 @@ bool CodeGen::genInstrWithConstant(instruction ins,
     bool     immFitsInIns = false;
     emitAttr size         = EA_SIZE(attr);
 
+    // TODO-S390X: decide which displacement ranges 'ins' can encode directly. Until
+    // then every immediate takes the tmpReg path below.
+
     if (immFitsInIns)
     {
         // generate a single instruction that encodes the immediate directly
@@ -5851,21 +3733,11 @@ bool CodeGen::genInstrWithConstant(instruction ins,
         instGen_Set_Reg_To_Imm(EA_PTRSIZE, tmpReg, imm);
         regSet.verifyRegUsed(tmpReg);
         GetEmitter()->emitIns_R_R(INS_agr, EA_PTRSIZE, tmpReg, reg2);
-//TODO - s390x : Wasnt sure about these unwinding code so I commented these out.
-        // when we are in an unwind code region
 
-        // first we load the immediate into tmpReg
-        //instGen_Set_Reg_To_Imm(EA_PTRSIZE, tmpReg, imm);
-        //regSet.verifyRegUsed(tmpReg);
+	// TODO-S390X: when 'inUnwindRegion' is true, the extra instructions above must be
+        // reported to the unwinder (the Arm code calls compiler->unwindPadding() here).
 
-        // when we are in an unwind code region
-        // we record the extra instructions using unwindPadding()
-        //if (inUnwindRegion)
-        //{
-        //    compiler->unwindPadding();
-        //}
-
-        // generate the instruction using a three register encoding with the immediate in tmpReg
+        // generate the instruction with tmpReg as the base and a zero displacement
         GetEmitter()->emitIns_R_R_I(ins, attr, reg1, tmpReg, 0);
     }
     return immFitsInIns;
@@ -5881,15 +3753,6 @@ bool CodeGen::genInstrWithConstant(instruction ins,
 int CodeGenInterface::genCallerSPtoFPdelta() const
 {
     _ASSERTE(!"NYI");
-#if 0
-    assert(isFramePointerUsed());
-    int callerSPtoFPdelta;
-
-    callerSPtoFPdelta = genCallerSPtoInitialSPdelta() + genSPtoFPdelta();
-
-    assert(callerSPtoFPdelta <= 0);
-    return callerSPtoFPdelta;
-#endif
 }
 
 
@@ -6287,34 +4150,21 @@ void CodeGen::genIntToFloatCast(GenTree* treeNode)
     genProduceReg(treeNode);
 }
 
+//------------------------------------------------------------------------
+// genSetPSPSym: store the PSPSym (Previous Stack Pointer Symbol) in the prolog.
+//
+// Arguments:
+//    initReg        - A scratch register that may be used and clobbered.
+//    pInitRegZeroed - OUT parameter. Set to false if initReg was clobbered.
+//
+// TODO-S390X: not implemented. The shared prolog calls this for every method with
+// EH (lvaPSPSym is allocated for them), so it must not assert. Implement it together
+// with the funclet prolog/epilog.
+//
 void CodeGen::genSetPSPSym(regNumber initReg, bool* pInitRegZeroed)
 {    
+    JITDUMP("TODO-S390X: genSetPSPSym is not implemented\n");
     return;
-#if 0
-	assert(compiler->compGeneratingProlog);
-
-    if (compiler->lvaPSPSym == BAD_VAR_NUM)
-    {
-        return;
-    }
-
-    noway_assert(isFramePointerUsed()); // We need an explicit frame pointer
-
-    int SPtoCallerSPdelta = -genCallerSPtoInitialSPdelta();
-
-    if (compiler->opts.IsOSR())
-    {
-        SPtoCallerSPdelta += compiler->info.compPatchpointInfo->TotalFrameSize();
-    }
-
-    // We will just use the initReg since it is an available register
-    // and we are probably done using it anyway...
-    regNumber regTmp = initReg;
-    *pInitRegZeroed  = false;
-
-    GetEmitter()->emitIns_R_R_Imm(INS_add, EA_PTRSIZE, regTmp, REG_SPBASE, SPtoCallerSPdelta);
-    GetEmitter()->emitIns_S_R(INS_str, EA_PTRSIZE, regTmp, compiler->lvaPSPSym, 0);
-#endif
 }
 
 //-----------------------------------------------------------------------------
@@ -6394,25 +4244,6 @@ void CodeGen::genZeroInitFrameUsingBlockInit(int untrLclHi, int untrLclLo, regNu
 int CodeGenInterface::genSPtoFPdelta() const
 {
     _ASSERTE(!"NYI");
-#if 0
-    assert(isFramePointerUsed());
-    int delta = -1; // initialization to illegal value
-    if (IsSaveFpLrWithAllCalleeSavedRegisters())
-    {
-        // The saved frame pointer is at the top of the frame, just beneath the saved varargs register space and the
-        // saved LR.
-        delta = genTotalFrameSize() - (compiler->info.compIsVarArgs ? MAX_REG_ARG * REGSIZE_BYTES : 0) -
-                2 /* FP, LR */ * REGSIZE_BYTES;
-    }
-    else
-    {
-        // We place the saved frame pointer immediately above the outgoing argument space.
-        delta = (int)compiler->lvaOutgoingArgSpaceSize;
-    }
-
-    assert(delta >= 0);
-    return delta;
-#endif
 }
 /*
 XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
@@ -6553,7 +4384,7 @@ void CodeGen::instGen_Set_Reg_To_Imm(emitAttr       size,
 
     if (EA_IS_RELOC(size))
     {
-        // This emits a pair of adrp/add (two instructions) with fix-ups.
+        // TODO-S390X: emit a relocatable load of 'imm'; this path currently emits nothing.
         //GetEmitter()->emitIns_R_AI(INS_adrp, size, reg, imm DEBUGARG(targetHandle) DEBUGARG(gtFlags));
     }
     else
@@ -6573,76 +4404,8 @@ void CodeGen::instGen_Set_Reg_To_Imm(emitAttr       size,
             GetEmitter()->emitIns_R_I(INS_iilf, EA_8BYTE, reg, (ssize_t)(val & 0xFFFFFFFF), INS_OPTS_NONE,
                                       INS_SCALABLE_OPTS_NONE DEBUGARG(0) DEBUGARG(GTF_EMPTY));
         }
-#if 0
-        else
-        {
-            // Arm64 allows any arbitrary 16-bit constant to be loaded into a register halfword
-            // There are three forms
-            //    movk which loads into any halfword preserving the remaining halfwords
-            //    movz which loads into any halfword zeroing the remaining halfwords
-            //    movn which loads into any halfword zeroing the remaining halfwords then bitwise inverting the register
-            // In some cases it is preferable to use movn, because it has the side effect of filling the other halfwords
-
-            // with ones
-
-            // Determine whether movn or movz will require the fewest instructions to populate the immediate
-            int preferMovn = 0;
-
-            for (int i = (size == EA_8BYTE) ? 48 : 16; i >= 0; i -= 16)
-            {
-                if (uint16_t(imm >> i) == 0xffff)
-                    ++preferMovn; // a single movk 0xffff could be skipped if movn was used
-                else if (uint16_t(imm >> i) == 0x0000)
-                    --preferMovn; // a single movk 0 could be skipped if movz was used
-            }
-
-            // Select the first instruction.  Any additional instruction will use movk
-            instruction ins = (preferMovn > 0) ? INS_movn : INS_movz;
-
-            // Initial movz or movn will fill the remaining bytes with the skipVal
-            // This can allow skipping filling a halfword
-            uint16_t skipVal = (preferMovn > 0) ? 0xffff : 0;
-
-            unsigned bits = (size == EA_8BYTE) ? 64 : 32;
-
-            // Iterate over imm examining 16 bits at a time
-            for (unsigned i = 0; i < bits; i += 16)
-            {
-                uint16_t imm16 = uint16_t(imm >> i);
-
-                if (imm16 != skipVal)
-                {
-                    if (ins == INS_movn)
-                    {
-                        // For the movn case, we need to bitwise invert the immediate.  This is because
-                        //   (movn x0, ~imm16) === (movz x0, imm16; or x0, x0, #0xffff`ffff`ffff`0000)
-                        imm16 = ~imm16;
-                    }
-
-                    GetEmitter()->emitIns_R_I_I(ins, size, reg, imm16, i,
-                                                INS_OPTS_LSL DEBUGARG(i == 0 ? targetHandle : 0)
-                                                   DEBUGARG(i == 0 ? gtFlags : GTF_EMPTY));
-
-                    // Once the initial movz/movn is emitted the remaining instructions will all use movk
-                    ins = INS_movk;
-                }
-            }
-
-            // We must emit a movn or movz or we have not done anything
-            // The cases which hit this assert should be (emitIns_valid_imm_for_mov() == true) and
-            // should not be in this else condition
-            assert(ins == INS_movk);
-        }
-#endif
-        // The caller may have requested that the flags be set on this mov (rarely/never)
-#if 0
-        if (flags == INS_FLAGS_SET)
-        {
-            GetEmitter()->emitIns_R_I(INS_tst, size, reg, 0);
-        }
-#endif
     }
-
+    
     regSet.verifyRegUsed(reg);
 }
 
@@ -6660,42 +4423,11 @@ void CodeGen::instGen_Set_Reg_To_Imm(emitAttr       size,
 //
 void CodeGen::genProfilingEnterCallback(regNumber initReg, bool* pInitRegZeroed)
 {
-    return ;
-    _ASSERTE(!"NYI");
-#if 0
-    assert(compiler->compGeneratingProlog);
-
     if (!compiler->compIsProfilerHookNeeded())
     {
-        return;
+         return;
     }
-
-    if (compiler->compProfilerMethHndIndirected)
-    {
-        instGen_Set_Reg_To_Imm(EA_PTR_DSP_RELOC, REG_PROFILER_ENTER_ARG_FUNC_ID,
-                               (ssize_t)compiler->compProfilerMethHnd);
-        GetEmitter()->emitIns_R_R(INS_ldr, EA_PTRSIZE, REG_PROFILER_ENTER_ARG_FUNC_ID, REG_PROFILER_ENTER_ARG_FUNC_ID);
-    }
-    else
-    {
-        instGen_Set_Reg_To_Imm(EA_PTRSIZE, REG_PROFILER_ENTER_ARG_FUNC_ID, (ssize_t)compiler->compProfilerMethHnd);
-    }
-
-    int callerSPOffset = compiler->lvaToCallerSPRelativeOffset(0, isFramePointerUsed());
-    genInstrWithConstant(INS_add, EA_PTRSIZE, REG_PROFILER_ENTER_ARG_CALLER_SP, genFramePointerReg(),
-                         (ssize_t)(-callerSPOffset), REG_PROFILER_ENTER_ARG_CALLER_SP);
-
-    genEmitHelperCall(CORINFO_HELP_PROF_FCN_ENTER, 0, EA_UNKNOWN);
-
-    // If initReg is trashed, either because it was an arg to the enter
-    // callback, or because the enter callback itself trashes it, then it needs
-    // to be zero'ed again before using.
-    if (((RBM_PROFILER_ENTER_TRASH | RBM_PROFILER_ENTER_ARG_FUNC_ID | RBM_PROFILER_ENTER_ARG_CALLER_SP) &
-         genRegMask(initReg)) != RBM_NONE)
-    {
-        *pInitRegZeroed = false;
-    }
-#endif
+    _ASSERTE(!"NYI");
 }
 
 //---------------------------------------------------------------------
@@ -6706,14 +4438,6 @@ void CodeGen::genProfilingEnterCallback(regNumber initReg, bool* pInitRegZeroed)
 int CodeGenInterface::genCallerSPtoInitialSPdelta() const
 {
     _ASSERTE(!"NYI");
-#if 0
-    int callerSPtoSPdelta = 0;
-
-    callerSPtoSPdelta -= genTotalFrameSize();
-
-    assert(callerSPtoSPdelta <= 0);
-    return callerSPtoSPdelta;
-#endif
 }
 
 //---------------------------------------------------------------------
