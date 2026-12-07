@@ -10709,10 +10709,10 @@ size_t emitter::emitOutputInstr(insGroup* ig, instrDesc* id, BYTE** dp)
         case INS_wfminsb:
         case INS_wfmindb:
         {
-            // m6: 0 = MaxNum, 1 = Math.Max/Min, 8 = MagnitudeNumber. m5=8, m4=2/3.
+            // m6: 1=Max/Min, 4=MaxNumber/MinNumber. m5=8, m4=2/3.
             op  = emitInsCode(ins, fmt);
             imm = emitGetInsSC(id);
-            assert((imm == 0) || (imm == 1) || (imm == 8));
+            assert((imm == 1) || (imm == 4));
             unsigned v1 = id->idReg1() - REG_V0;
             unsigned v2 = id->idReg2() - REG_V0;
             unsigned v3 = id->idReg3() - REG_V0;

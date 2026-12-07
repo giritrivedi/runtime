@@ -994,11 +994,10 @@ static const ssize_t S390X_BFP_ROUND_TOWARD_ZERO  = 5; // Math.Truncate
 static const ssize_t S390X_BFP_ROUND_TOWARD_PINF  = 6; // Math.Ceiling
 static const ssize_t S390X_BFP_ROUND_TOWARD_MINF  = 7; // Math.Floor
 
-// wfmax/wfmin M6. 0 = MaxNum, 1 = Math.Max/Min. 8 = Max/MinMagnitudeNumber.
-// Max/MinMagnitude left soft: m6=9 does not return the original signed value.
-static const ssize_t S390X_FP_MINMAX_NUMBER    = 0;
-static const ssize_t S390X_FP_MINMAX           = 1;
-static const ssize_t S390X_FP_MINMAX_MAGNITUDE_NUMBER = 8;
+// wfmax/wfmin M6: Max/Min=1, MaxNumber/MinNumber=4.
+static const ssize_t S390X_FP_MAXMIN        = 1;
+static const ssize_t S390X_FP_MAXMIN_NUMBER = 4;
+
 
 //---------------------------------------------------------------------
 // genIntrinsic - generate code for a given intrinsic
@@ -1070,24 +1069,17 @@ void CodeGen::genIntrinsic(GenTreeIntrinsic* treeNode)
         case NI_System_Math_Min:
         case NI_System_Math_MaxNumber:
         case NI_System_Math_MinNumber:
-        case NI_System_Math_MaxMagnitudeNumber:
-        case NI_System_Math_MinMagnitudeNumber:
         {
             GenTree* op2 = treeNode->gtGetOp2();
             assert(op2 != nullptr);
             assert(varTypeIsFloating(srcNode));
             assert(varTypeIsFloating(op2));
-            bool isMax = (intrinsicName == NI_System_Math_Max) || (intrinsicName == NI_System_Math_MaxNumber) ||
-                         (intrinsicName == NI_System_Math_MaxMagnitudeNumber);
-            bool isNumber = (intrinsicName == NI_System_Math_MaxNumber) || (intrinsicName == NI_System_Math_MinNumber) ||
-                            (intrinsicName == NI_System_Math_MaxMagnitudeNumber) ||
-                            (intrinsicName == NI_System_Math_MinMagnitudeNumber);
-            bool isMagNumber = (intrinsicName == NI_System_Math_MaxMagnitudeNumber) ||
-                               (intrinsicName == NI_System_Math_MinMagnitudeNumber);
+            bool isMax = (intrinsicName == NI_System_Math_Max) || (intrinsicName == NI_System_Math_MaxNumber);
+            bool isNumber =
+                (intrinsicName == NI_System_Math_MaxNumber) || (intrinsicName == NI_System_Math_MinNumber);
             instruction ins =
                 (size == EA_4BYTE) ? (isMax ? INS_wfmaxsb : INS_wfminsb) : (isMax ? INS_wfmaxdb : INS_wfmindb);
-            ssize_t mode = isMagNumber ? S390X_FP_MINMAX_MAGNITUDE_NUMBER
-                                       : (isNumber ? S390X_FP_MINMAX_NUMBER : S390X_FP_MINMAX);
+            ssize_t mode = isNumber ? S390X_FP_MAXMIN_NUMBER : S390X_FP_MAXMIN;
             emit->emitIns_R_R_R_I(ins, size, dstReg, srcReg, op2->GetRegNum(), mode);
             break;
         }

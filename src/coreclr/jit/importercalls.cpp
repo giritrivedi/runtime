@@ -7817,10 +7817,8 @@ bool Compiler::IsTargetIntrinsic(NamedIntrinsic intrinsicName)
         case NI_System_Math_Ceiling:
         case NI_System_Math_Floor:
         case NI_System_Math_Max:
-        case NI_System_Math_MaxMagnitudeNumber:
         case NI_System_Math_MaxNumber:
         case NI_System_Math_Min:
-        case NI_System_Math_MinMagnitudeNumber:
         case NI_System_Math_MinNumber:
         case NI_System_Math_MultiplyAddEstimate:
         case NI_System_Math_ReciprocalEstimate:
