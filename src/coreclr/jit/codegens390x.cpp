@@ -1425,50 +1425,35 @@ void CodeGen::genMultiRegStoreToSIMDLocal(GenTreeLclVar* lclNode)
 //
 void CodeGen::genRangeCheck(GenTree* oper)
 {
-    _ASSERTE(!"NYI");
-/*
     noway_assert(oper->OperIs(GT_BOUNDS_CHECK));
     GenTreeBoundsChk* bndsChk = oper->AsBoundsChk();
 
-    GenTree* arrLen    = bndsChk->GetArrayLength();
-    GenTree* arrIndex  = bndsChk->GetIndex();
-    GenTree* arrRef    = nullptr;
-    int      lenOffset = 0;
-
-    GenTree*     src1;
-    GenTree*     src2;
-    emitJumpKind jmpKind;
+    GenTree* arrLen   = bndsChk->GetArrayLength();
+    GenTree* arrIndex = bndsChk->GetIndex();
 
     genConsumeRegs(arrIndex);
     genConsumeRegs(arrLen);
 
-    if (arrIndex->isContainedIntOrIImmed())
+    // s390x has no compare form that takes a contained operand here; both are in registers.
+    assert(arrIndex->isUsedFromReg() && arrLen->isUsedFromReg());
+
+    var_types bndsChkType = genActualType(arrLen->TypeGet());
+    // Bounds checks can only be 32 or 64 bit sized comparisons.
+    assert((bndsChkType == TYP_INT) || (bndsChkType == TYP_LONG));
+    // The type of the bounds check must be wide enough to compare against the index.
+    assert(emitTypeSize(bndsChkType) >= emitActualTypeSize(arrIndex->TypeGet()));
+
+    // Unsigned compare: index >= length (this also catches negative indices) is out of range.
+    if (bndsChkType == TYP_LONG)
     {
-        // To encode using a cmp immediate, we place the
-        //  constant operand in the second position
-        src1    = arrLen;
-        src2    = arrIndex;
-        jmpKind = EJ_ls;
+        GetEmitter()->emitIns_R_R(INS_clgr, EA_8BYTE, arrIndex->GetRegNum(), arrLen->GetRegNum());
     }
     else
     {
-        src1    = arrIndex;
-        src2    = arrLen;
-        jmpKind = EJ_hs;
+        GetEmitter()->emitIns_R_R(INS_clr, EA_4BYTE, arrIndex->GetRegNum(), arrLen->GetRegNum());
     }
 
-    var_types bndsChkType = genActualType(src2->TypeGet());
-#if DEBUG
-    // Bounds checks can only be 32 or 64 bit sized comparisons.
-    assert(bndsChkType == TYP_INT || bndsChkType == TYP_LONG);
-
-    // The type of the bounds check should always wide enough to compare against the index.
-    assert(emitTypeSize(bndsChkType) >= emitActualTypeSize(src1->TypeGet()));
-#endif // DEBUG
-
-    GetEmitter()->emitInsBinary(INS_cmp, emitActualTypeSize(bndsChkType), src1, src2);
-    genJumpToThrowHlpBlk(jmpKind, bndsChk->gtThrowKind, bndsChk->gtIndRngFailBB);
-*/
+    genJumpToThrowHlpBlk(EJ_hs, bndsChk->gtThrowKind, bndsChk->gtIndRngFailBB);
 }
 
 //---------------------------------------------------------------------
@@ -4776,11 +4761,11 @@ instruction CodeGen::genGetInsForOper(GenTree* treeNode)
             {
                 if ((attr == EA_8BYTE) || (attr == EA_BYREF))
                 {
-                    ins = INS_ork;
+                    ins = INS_ogrk;
                 }
                 else
                 {
-                    ins = INS_ogrk;
+                    ins = INS_ork;
                 }
             }
             break;
