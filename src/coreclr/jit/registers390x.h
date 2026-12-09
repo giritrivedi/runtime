@@ -79,9 +79,8 @@ REGDEF(V31,  31+VBASE, VMASK(31), "v31")
 // The registers with values 48 (NBASE) and above are not real register numbers
 #define NBASE 48
 
-REGDEF(FPC,    0+NBASE, 0x0000,    "fpc")
 // This must be last!
-REGDEF(STK,   1+NBASE, 0x0000,    "STK")
+REGDEF(STK,   0+NBASE, 0x0000,    "STK")
 
 /*****************************************************************************/
 #undef  RMASK

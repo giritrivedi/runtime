@@ -606,6 +606,7 @@ void CodeGen::genCodeForTreeNode(GenTree* treeNode)
         case GT_DIV:
             if (varTypeIsFloating(treeNode->TypeGet()))
             {
+                genConsumeOperands(treeNode->AsOp());
                 genCodeForBinary(treeNode->AsOp());
                 break;
             }
@@ -987,6 +988,17 @@ void CodeGen::genEmitGSCookieCheck(bool pushReg)
 */
 }
 
+// fiebra/fidbra M3. Scalar M4 is fixed at 4 (no inexact).
+static const ssize_t S390X_BFP_ROUND_TIES_TO_EVEN = 4; // Math.Round
+static const ssize_t S390X_BFP_ROUND_TOWARD_ZERO  = 5; // Math.Truncate
+static const ssize_t S390X_BFP_ROUND_TOWARD_PINF  = 6; // Math.Ceiling
+static const ssize_t S390X_BFP_ROUND_TOWARD_MINF  = 7; // Math.Floor
+
+// wfmax/wfmin M6: Max/Min=1, MaxNumber/MinNumber=4.
+static const ssize_t S390X_FP_MAXMIN        = 1;
+static const ssize_t S390X_FP_MAXMIN_NUMBER = 4;
+
+
 //---------------------------------------------------------------------
 // genIntrinsic - generate code for a given intrinsic
 //
@@ -998,102 +1010,79 @@ void CodeGen::genEmitGSCookieCheck(bool pushReg)
 //
 void CodeGen::genIntrinsic(GenTreeIntrinsic* treeNode)
 {
-    _ASSERTE(!"NYI");
-/*
-    // Both operand and its result must be of the same floating point type.
     GenTree* srcNode = treeNode->gtGetOp1();
+    assert(srcNode != nullptr);
 
-#ifdef DEBUG
-    if ((treeNode->gtIntrinsicName > NI_SYSTEM_MATH_START) && (treeNode->gtIntrinsicName < NI_SYSTEM_MATH_END))
-    {
-        assert(varTypeIsFloating(srcNode));
-        assert(srcNode->TypeGet() == treeNode->TypeGet());
-    }
-#endif // DEBUG
+    genConsumeOperands(treeNode->AsOp());
 
-    // Handle intrinsics that can be implemented by target-specific instructions
-    switch (treeNode->gtIntrinsicName)
+    emitter*       emit           = GetEmitter();
+    emitAttr       size           = emitActualTypeSize(treeNode);
+    regNumber      dstReg         = treeNode->GetRegNum();
+    regNumber      srcReg         = srcNode->GetRegNum();
+    NamedIntrinsic intrinsicName  = treeNode->gtIntrinsicName;
+
+    switch (intrinsicName)
     {
         case NI_System_Math_Abs:
-            genConsumeOperands(treeNode->AsOp());
-            GetEmitter()->emitInsBinary(INS_ABS, emitActualTypeSize(treeNode), treeNode, srcNode);
-            break;
-
-#ifdef TARGET_ARM64
-        case NI_System_Math_Ceiling:
-            genConsumeOperands(treeNode->AsOp());
-            GetEmitter()->emitInsBinary(INS_frintp, emitActualTypeSize(treeNode), treeNode, srcNode);
-            break;
-
-        case NI_System_Math_Floor:
-            genConsumeOperands(treeNode->AsOp());
-            GetEmitter()->emitInsBinary(INS_frintm, emitActualTypeSize(treeNode), treeNode, srcNode);
-            break;
-
-        case NI_System_Math_Truncate:
-            genConsumeOperands(treeNode->AsOp());
-            GetEmitter()->emitInsBinary(INS_frintz, emitActualTypeSize(treeNode), treeNode, srcNode);
-            break;
-
-        case NI_System_Math_Round:
-            genConsumeOperands(treeNode->AsOp());
-            GetEmitter()->emitInsBinary(INS_frintn, emitActualTypeSize(treeNode), treeNode, srcNode);
-            break;
-
-        case NI_System_Math_Max:
         {
-            genConsumeOperands(treeNode->AsOp());
-            GetEmitter()->emitIns_R_R_R(INS_fmax, emitActualTypeSize(treeNode), treeNode->GetRegNum(),
-                                        srcNode->GetRegNum(), treeNode->gtGetOp2()->GetRegNum());
+            assert(varTypeIsFloating(srcNode));
+            assert(srcNode->TypeGet() == treeNode->TypeGet());
+            emit->emitIns_R_R((size == EA_4BYTE) ? INS_lpebr : INS_lpdbr, size, dstReg, srcReg);
             break;
         }
-
-        case NI_System_Math_MaxNumber:
-        {
-            genConsumeOperands(treeNode->AsOp());
-            GetEmitter()->emitIns_R_R_R(INS_fmaxnm, emitActualTypeSize(treeNode), treeNode->GetRegNum(),
-                                        srcNode->GetRegNum(), treeNode->gtGetOp2()->GetRegNum());
-            break;
-        }
-
-        case NI_System_Math_Min:
-        {
-            genConsumeOperands(treeNode->AsOp());
-            GetEmitter()->emitIns_R_R_R(INS_fmin, emitActualTypeSize(treeNode), treeNode->GetRegNum(),
-                                        srcNode->GetRegNum(), treeNode->gtGetOp2()->GetRegNum());
-            break;
-        }
-
-        case NI_System_Math_MinNumber:
-        {
-            genConsumeOperands(treeNode->AsOp());
-            GetEmitter()->emitIns_R_R_R(INS_fminnm, emitActualTypeSize(treeNode), treeNode->GetRegNum(),
-                                        srcNode->GetRegNum(), treeNode->gtGetOp2()->GetRegNum());
-            break;
-        }
-#endif // TARGET_ARM64
 
         case NI_System_Math_Sqrt:
-            genConsumeOperands(treeNode->AsOp());
-            GetEmitter()->emitInsBinary(INS_SQRT, emitActualTypeSize(treeNode), treeNode, srcNode);
+        {
+            assert(varTypeIsFloating(srcNode));
+            assert(srcNode->TypeGet() == treeNode->TypeGet());
+            emit->emitIns_R_R((size == EA_4BYTE) ? INS_sqebr : INS_sqdbr, size, dstReg, srcReg);
             break;
-
-#if defined(FEATURE_SIMD)
-            // The handling is a bit more complex so genSimdUpperSave/Restore
-            // handles genConsumeOperands and genProduceReg
-
-        case NI_SIMD_UpperRestore:
-        {
-            genSimdUpperRestore(treeNode);
-            return;
         }
 
-        case NI_SIMD_UpperSave:
+        case NI_System_Math_Ceiling:
+        case NI_System_Math_Floor:
+        case NI_System_Math_Truncate:
+        case NI_System_Math_Round:
         {
-            genSimdUpperSave(treeNode);
-            return;
+            assert(treeNode->gtGetOp2() == nullptr);
+            assert(varTypeIsFloating(srcNode));
+            assert(srcNode->TypeGet() == treeNode->TypeGet());
+            ssize_t mode = S390X_BFP_ROUND_TIES_TO_EVEN;
+            if (intrinsicName == NI_System_Math_Ceiling)
+            {
+                mode = S390X_BFP_ROUND_TOWARD_PINF;
+            }
+            else if (intrinsicName == NI_System_Math_Floor)
+            {
+                mode = S390X_BFP_ROUND_TOWARD_MINF;
+            }
+            else if (intrinsicName == NI_System_Math_Truncate)
+            {
+                mode = S390X_BFP_ROUND_TOWARD_ZERO;
+            }
+            instruction ins = (size == EA_4BYTE) ? INS_fiebra : INS_fidbra;
+            emit->emitIns_R_R_I(ins, size, dstReg, srcReg, mode);
+            break;
         }
-#endif // FEATURE_SIMD
+
+        case NI_System_Math_Max:
+        case NI_System_Math_Min:
+        case NI_System_Math_MaxNumber:
+        case NI_System_Math_MinNumber:
+        {
+            GenTree* op2 = treeNode->gtGetOp2();
+            assert(op2 != nullptr);
+            assert(varTypeIsFloating(srcNode));
+            assert(varTypeIsFloating(op2));
+            bool isMax = (intrinsicName == NI_System_Math_Max) || (intrinsicName == NI_System_Math_MaxNumber);
+            bool isNumber =
+                (intrinsicName == NI_System_Math_MaxNumber) || (intrinsicName == NI_System_Math_MinNumber);
+            instruction ins =
+                (size == EA_4BYTE) ? (isMax ? INS_wfmaxsb : INS_wfminsb) : (isMax ? INS_wfmaxdb : INS_wfmindb);
+            ssize_t mode = isNumber ? S390X_FP_MAXMIN_NUMBER : S390X_FP_MAXMIN;
+            emit->emitIns_R_R_R_I(ins, size, dstReg, srcReg, op2->GetRegNum(), mode);
+            break;
+        }
 
         default:
             assert(!"genIntrinsic: Unsupported intrinsic");
@@ -1101,7 +1090,6 @@ void CodeGen::genIntrinsic(GenTreeIntrinsic* treeNode)
     }
 
     genProduceReg(treeNode);
-*/
 }
 
 //---------------------------------------------------------------------
@@ -4442,6 +4430,45 @@ void CodeGen::genCodeForBinary(GenTreeOp* treeNode)
 
     // The arithmetic node must be sitting in a register (since it's not contained)
     noway_assert(targetReg != REG_NA);
+
+    if (varTypeIsFloating(targetType))
+    {
+        // 3-register vector form: result in v1, inputs in v2/v3.
+        assert(!op1->isContained());
+        assert(!op2->isContained());
+
+        regNumber left  = op1->GetRegNum();
+        regNumber right = op2->GetRegNum();
+        emitAttr  size  = (targetType == TYP_FLOAT) ? EA_4BYTE : EA_8BYTE;
+
+        instruction vins;
+        if (targetType == TYP_FLOAT)
+        {
+            switch (treeNode->OperGet())
+            {
+                case GT_ADD: vins = INS_wfasb; break;
+                case GT_SUB: vins = INS_wfssb; break;
+                case GT_MUL: vins = INS_wfmsb; break;
+                case GT_DIV: vins = INS_wfdsb; break;
+                default: unreached();
+            }
+        }
+        else
+        {
+            switch (treeNode->OperGet())
+            {
+                case GT_ADD: vins = INS_wfadb; break;
+                case GT_SUB: vins = INS_wfsdb; break;
+                case GT_MUL: vins = INS_wfmdb; break;
+                case GT_DIV: vins = INS_wfddb; break;
+                default: unreached();
+            }
+        }
+
+        emit->emitIns_R_R_R(vins, size, targetReg, left, right);
+        genProduceReg(treeNode);
+        return;
+    }
 
     if (op2->isContainedIntOrIImmed())
     {
