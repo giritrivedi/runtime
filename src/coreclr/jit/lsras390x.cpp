@@ -2041,7 +2041,15 @@ int LinearScan::BuildNode(GenTree* tree)
                 }
             }
             assert(dstCount == 1);
-
+            if ((base != nullptr) && (index != nullptr))
+            {
+                DWORD scale;
+                BitScanForward(&scale, lea->gtScale);
+                if (scale > 0)
+                {
+                    buildInternalIntRegisterDefForNode(tree);
+                }
+            }
             // On ARM64 we may need a single internal register
             // (when both conditions are true then we still only need a single internal register)
             if ((index != nullptr) && (cns != 0))

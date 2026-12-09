@@ -1656,12 +1656,16 @@ void CodeGen::genCodeForIndexAddr(GenTreeIndexAddr* node)
     const regNumber tmpReg = internalRegisters.Extract(node);
     regNumber indexReg = index->GetRegNum();
 
-    DWORD scale;
-    BitScanForward(&scale, node->gtElemSize);
+    DWORD scale = 0;
+    if (isPow2(node->gtElemSize))
+    {
+        BitScanForward(&scale, node->gtElemSize);
+    }
+
     // Generate the bounds check if necessary.
     if (node->IsBoundsChecked())
     {
-        GetEmitter()->emitIns_R_R_I(INS_l, EA_4BYTE, tmpReg, base->GetRegNum(), node->gtLenOffset);
+        GetEmitter()->emitIns_R_R_I(INS_llgf, EA_4BYTE, tmpReg, base->GetRegNum(), node->gtLenOffset);
         if (index->TypeIs(TYP_I_IMPL))
         {
             GetEmitter()->emitIns_R_R(INS_clgr, EA_8BYTE, indexReg, tmpReg);
@@ -1675,18 +1679,20 @@ void CodeGen::genCodeForIndexAddr(GenTreeIndexAddr* node)
 
     if (!index->TypeIs(TYP_I_IMPL))
     {
-       GetEmitter()->emitIns_R_R(INS_lgfr, EA_8BYTE, tmpReg, indexReg);
-       indexReg = tmpReg;
+        GetEmitter()->emitIns_R_R(INS_llgfr, EA_8BYTE, tmpReg, indexReg);
+        indexReg = tmpReg;
     }
-    if (scale == 0)
+    if (!isPow2(node->gtElemSize))
     {
-        GetEmitter()->emitIns_R_R_R(INS_agrk, EA_PTRSIZE, node->GetRegNum(), base->GetRegNum(), indexReg);
+        if (indexReg != tmpReg)
+        {
+            GetEmitter()->emitIns_R_R(INS_lgr, EA_8BYTE, tmpReg, indexReg);
+            indexReg = tmpReg;
+        }
+        GetEmitter()->emitIns_R_R_I(INS_msgfi, EA_8BYTE, tmpReg, tmpReg, (ssize_t)node->gtElemSize);
     }
-    else
-    {
-        GetEmitter()->emitIns_R_R_R_I(INS_sllg, EA_PTRSIZE, tmpReg, indexReg, REG_R0, (int)scale);
-        GetEmitter()->emitIns_R_R_R(INS_agrk, EA_PTRSIZE, node->GetRegNum(), base->GetRegNum(), tmpReg);
-    }
+
+    genScaledAdd(emitActualTypeSize(node), node->GetRegNum(), base->GetRegNum(), indexReg, scale, tmpReg);
 
     if (node->gtElemOffset != 0)
     {
@@ -4333,7 +4339,7 @@ void CodeGen::genCodeForStoreBlk(GenTreeBlk* blkOp)
 //------------------------------------------------------------------------
 // genScaledAdd: A helper for genLeaInstruction.
 //
-void CodeGen::genScaledAdd(emitAttr attr, regNumber targetReg, regNumber baseReg, regNumber indexReg, int scale)
+void CodeGen::genScaledAdd(emitAttr attr, regNumber targetReg, regNumber baseReg, regNumber indexReg, int scale, regNumber scaleTempReg)
 {
     emitter* emit = GetEmitter();
     if (scale == 0)
@@ -4345,8 +4351,8 @@ void CodeGen::genScaledAdd(emitAttr attr, regNumber targetReg, regNumber baseReg
     {
         // target = base + index << scale
         // s390x has no add-with-shift, so we shift first then add
-        emit->emitIns_R_R_R_I(INS_sllg, EA_PTRSIZE, targetReg, indexReg, REG_R0, scale);
-        emit->emitIns_R_R_R(INS_agrk, EA_PTRSIZE, targetReg, baseReg, targetReg);
+        emit->emitIns_R_R_R_I(INS_sllg, EA_PTRSIZE, scaleTempReg, indexReg, REG_R0, scale);
+        emit->emitIns_R_R_R(INS_agrk, EA_PTRSIZE, targetReg, baseReg, scaleTempReg);
     }
 }
 
@@ -4876,8 +4882,9 @@ void CodeGen::genLeaInstruction(GenTreeAddrMode* lea)
         DWORD scale;
         assert(isPow2(lea->gtScale));
         BitScanForward(&scale, lea->gtScale);
+        regNumber scaleTempReg = (scale != 0) ? internalRegisters.Extract(lea) : REG_NA;
         // target = base + index*scale
-        genScaledAdd(EA_PTRSIZE, targetReg, memBase->GetRegNum(), index->GetRegNum(), scale);
+        genScaledAdd(EA_PTRSIZE, targetReg, memBase->GetRegNum(), index->GetRegNum(), scale, scaleTempReg);
         if (offset != 0)
         {
             // target = target + offset
