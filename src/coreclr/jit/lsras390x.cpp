@@ -2092,7 +2092,8 @@ int LinearScan::BuildNode(GenTree* tree)
 
         case GT_INDEX_ADDR:
             assert(dstCount == 1);
-            srcCount = BuildBinaryUses(tree->AsOp());
+            srcCount = BuildDelayFreeUses(tree->AsIndexAddr()->Arr());
+            srcCount += BuildOperandUses(tree->AsIndexAddr()->Index());
             buildInternalIntRegisterDefForNode(tree);
             if (!tree->AsIndexAddr()->Index()->TypeIs(TYP_I_IMPL) &&
                 !(isPow2(tree->AsIndexAddr()->gtElemSize) && (tree->AsIndexAddr()->gtElemSize <= 32768)))
