@@ -6369,47 +6369,45 @@ void CodeGen::genZeroInitFrameUsingBlockInit(int untrLclHi, int untrLclLo, regNu
     regNumber rTmpAddr = (zeroReg != REG_R1) ? REG_R1 : REG_R2;
     int       offset  = untrLclLo;
 
-    // Emit zero store via RXY (stg/sty/stcy). If the displacement is outside the
-    // encodable 20-bit signed range, materialize FP+offset in a temp and store at disp 0.
-    auto emitZeroStore = [&](instruction ins, emitAttr attr, int offs) {
-        if (emitter::emitIns_valid_imm_for_ldst_offset(offs, attr))
-        {
-            GetEmitter()->emitIns_R_R_I(ins, attr, zeroReg, frameReg, offs);
-            return;
-        }
-        if (rTmpAddr == initReg)
-        {
-            *pInitRegZeroed = false;
-        }
-        instGen_Set_Reg_To_Imm(EA_PTRSIZE, rTmpAddr, offs);
-        GetEmitter()->emitIns_R_R(INS_agr, EA_PTRSIZE, rTmpAddr, frameReg);
-        GetEmitter()->emitIns_R_R_I(ins, attr, zeroReg, rTmpAddr, 0);
-    };
-
-
-     // Replace the STG/STY/STCY loops with XC.
-     // XC D(L,FP),D(FP) zeroes L bytes at FP+D by XOR-ing with itself.
-     // One XC handles up to 256 bytes → 2 descriptors for 448 bytes max.
-     // No scratch registers needed — pure memory operation.
-     while (offset < untrLclHi)
-     {
-         int remaining = untrLclHi - offset;
-         int chunkLen  = (remaining > 256) ? 256 : remaining;
-         assert(offset >= 0 && offset <= 4095); // 12-bit displacement
-         GetEmitter()->emitIns_SS(INS_xc, chunkLen, frameReg, offset, frameReg, offset);
-         offset += chunkLen;
-     }
-
-    if ((offset + (int)sizeof(int)) <= untrLclHi)
-    {
-        GetEmitter()->emitIns_R_R_I(INS_sty, EA_4BYTE, zeroReg, genFramePointerReg(), offset);
-        offset += sizeof(int);
-    }
-
     while (offset < untrLclHi)
     {
-        GetEmitter()->emitIns_R_R_I(INS_stcy, EA_1BYTE, zeroReg, genFramePointerReg(), offset);
-        offset++;
+        int remaining = untrLclHi - offset;
+        int chunkLen  = min(remaining, 256);
+
+        if (offset <= 4095)
+        {
+            GetEmitter()->emitIns_SS(
+                INS_xc,
+                chunkLen,
+                frameReg,
+                offset,
+                frameReg,
+                offset);
+        }
+        else
+        {
+            if (rTmpAddr == initReg)
+            {
+                *pInitRegZeroed = false;
+            }
+
+            instGen_Set_Reg_To_Imm(EA_PTRSIZE, rTmpAddr, offset);
+            GetEmitter()->emitIns_R_R(
+                INS_agr,
+                EA_PTRSIZE,
+                rTmpAddr,
+                frameReg);
+
+            GetEmitter()->emitIns_SS(
+                INS_xc,
+                chunkLen,
+                rTmpAddr,
+                0,
+                rTmpAddr,
+                0);
+        }
+
+        offset += chunkLen;
     }
 }
 
