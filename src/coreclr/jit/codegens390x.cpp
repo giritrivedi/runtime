@@ -3661,8 +3661,7 @@ void CodeGen::genIntCastOverflowCheck(GenTreeCast* cast, const GenIntCastDesc& d
         {
             // Value must fit in [0, 0x7FFFFFFF].
             // Shift right by 31 — if any of the upper 33 bits are set, overflow.
-            GetEmitter()->emitIns_R_R_I(INS_srlg, EA_8BYTE, REG_R1, reg, 31);
-            GetEmitter()->emitIns_R_R(INS_ltgr, EA_8BYTE, REG_R1, REG_R1);
+            GetEmitter()->emitIns_R_I(INS_clgfi, 8, reg, 0x7FFFFFFF);
             genJumpToThrowHlpBlk(EJ_ne, SCK_OVERFLOW);
         }
         break;
@@ -5939,7 +5938,6 @@ void CodeGen::genZeroInitFrame(unsigned frameSize, regNumber initReg, bool* pIni
 
     regNumber rZero = REG_R0;
     regNumber rAddr = (initReg != REG_NA) ? initReg : REG_R1;
-    regNumber rTmpAddr = (rAddr != REG_R1) ? REG_R1 : REG_R2;
 
     // Zero out r0: xgr r0, r0
     GetEmitter()->emitIns_R_R(INS_xgr, EA_8BYTE, rZero, rZero);
@@ -6366,26 +6364,7 @@ void CodeGen::genZeroInitFrameUsingBlockInit(int untrLclHi, int untrLclLo, regNu
     regNumber zeroReg  = genGetZeroReg(initReg, pInitRegZeroed);
     regNumber frameReg = genFramePointerReg();
     // Scratch for out-of-range displacements; must not clobber the zero register
-    regNumber rTmpAddr = (zeroReg != REG_R1) ? REG_R1 : REG_R2;
     int       offset  = untrLclLo;
-
-    // Emit zero store via RXY (stg/sty/stcy). If the displacement is outside the
-    // encodable 20-bit signed range, materialize FP+offset in a temp and store at disp 0.
-    auto emitZeroStore = [&](instruction ins, emitAttr attr, int offs) {
-        if (emitter::emitIns_valid_imm_for_ldst_offset(offs, attr))
-        {
-            GetEmitter()->emitIns_R_R_I(ins, attr, zeroReg, frameReg, offs);
-            return;
-        }
-        if (rTmpAddr == initReg)
-        {
-            *pInitRegZeroed = false;
-        }
-        instGen_Set_Reg_To_Imm(EA_PTRSIZE, rTmpAddr, offs);
-        GetEmitter()->emitIns_R_R(INS_agr, EA_PTRSIZE, rTmpAddr, frameReg);
-        GetEmitter()->emitIns_R_R_I(ins, attr, zeroReg, rTmpAddr, 0);
-    };
-
 
      // Replace the STG/STY/STCY loops with XC.
      // XC D(L,FP),D(FP) zeroes L bytes at FP+D by XOR-ing with itself.
