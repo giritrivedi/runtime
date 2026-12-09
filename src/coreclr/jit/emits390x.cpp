@@ -6471,13 +6471,56 @@ void emitter::emitIns_R_R_R_I(instruction     ins,
         case INS_msgrkc:
         case INS_ark:
         case INS_srk:
+	case INS_agrk:
+        case INS_sgrk:
+        case INS_nrk:
+        case INS_ngrk:
+        case INS_ork:
+        case INS_ogrk:
+        case INS_xrk:
+        case INS_xgrk:
+        case INS_ncrk:
+        case INS_nork:
+        case INS_nogrk:
             setFlags = false;
             isAddSub = true;
             break;
 
         case INS_stmg:
         case INS_lmg:
+	case INS_sllk:
+        case INS_sllg:
+        case INS_srak:
+        case INS_srag:
+        case INS_srlk:
+        case INS_srlg:
+        case INS_rll:
+        case INS_rllg:
+            assert(isValidSimm<20>(imm));
             fmt = IF_RSY_A;
+            break;
+
+	case INS_lg:
+        case INS_stg:
+        case INS_l:
+        case INS_st:
+        case INS_llgf:
+        case INS_lgf:
+        case INS_lgb:
+        case INS_lgh:
+        case INS_llgc:
+        case INS_llgh:
+        case INS_sty:
+        case INS_stcy:
+        case INS_ley:
+        case INS_ldy:
+        case INS_stey:
+        case INS_stdy:
+            assert(isValidSimm<20>(imm));
+            fmt = IF_RXY_A;
+            break;
+
+	default:
             break;
 
 #if 0
@@ -6793,7 +6836,7 @@ void emitter::emitIns_R_R_R_I(instruction     ins,
         }
     }
 
-
+    assert((fmt != IF_NONE) && "Unhandled instruction in emitIns_R_R_R_I");
     instrDesc* id = emitNewInstrCns(attr, imm);
 
     id->idIns(ins);
