@@ -1704,7 +1704,7 @@ void CodeGen::genCodeForIndexAddr(GenTreeIndexAddr* node)
         GetEmitter()->emitIns_R_R_I(INS_msgfi, EA_8BYTE, tmpReg, tmpReg, (ssize_t)node->gtElemSize);
     }
 
-    genScaledAdd(emitActualTypeSize(node), node->GetRegNum(), base->GetRegNum(), indexReg, scale);
+    genScaledAdd(emitActualTypeSize(node), node->GetRegNum(), base->GetRegNum(), indexReg, scale, tmpReg);
 
     if (node->gtElemOffset != 0)
     {
@@ -4351,7 +4351,7 @@ void CodeGen::genCodeForStoreBlk(GenTreeBlk* blkOp)
 //------------------------------------------------------------------------
 // genScaledAdd: A helper for genLeaInstruction.
 //
-void CodeGen::genScaledAdd(emitAttr attr, regNumber targetReg, regNumber baseReg, regNumber indexReg, int scale)
+void CodeGen::genScaledAdd(emitAttr attr, regNumber targetReg, regNumber baseReg, regNumber indexReg, int scale, regNumber scaleTempReg)
 {
     emitter* emit = GetEmitter();
     if (scale == 0)
@@ -4363,8 +4363,8 @@ void CodeGen::genScaledAdd(emitAttr attr, regNumber targetReg, regNumber baseReg
     {
         // target = base + index << scale
         // s390x has no add-with-shift, so we shift first then add
-        emit->emitIns_R_R_R_I(INS_sllg, EA_PTRSIZE, targetReg, indexReg, REG_R0, scale);
-        emit->emitIns_R_R_R(INS_agrk, EA_PTRSIZE, targetReg, baseReg, targetReg);
+        emit->emitIns_R_R_R_I(INS_sllg, EA_PTRSIZE, scaleTempReg, indexReg, REG_R0, scale);
+        emit->emitIns_R_R_R(INS_agrk, EA_PTRSIZE, targetReg, baseReg, scaleTempReg);
     }
 }
 
@@ -4855,8 +4855,9 @@ void CodeGen::genLeaInstruction(GenTreeAddrMode* lea)
         DWORD scale;
         assert(isPow2(lea->gtScale));
         BitScanForward(&scale, lea->gtScale);
+        regNumber scaleTempReg = (scale != 0) ? internalRegisters.Extract(lea) : REG_NA;
         // target = base + index*scale
-        genScaledAdd(EA_PTRSIZE, targetReg, memBase->GetRegNum(), index->GetRegNum(), scale);
+        genScaledAdd(EA_PTRSIZE, targetReg, memBase->GetRegNum(), index->GetRegNum(), scale, scaleTempReg);
         if (offset != 0)
         {
             // target = target + offset
