@@ -3238,6 +3238,8 @@ var_types CodeGen::genParamStackType(LclVarDsc* dsc, const ABIPassingSegment& se
             // * struct { struct{} e1,e2,e3; byte b; float f; } -- 4-byte store for 'b' would trash 'f'
             // * struct { float f; struct{} e1,e2,e3; byte b; } -- 4-byte store for 'b' would trash adjacent stack slot
             return seg.GetRegisterType();
+#elif defined(TARGET_S390X)
+            return seg.GetRegisterType();
 #else
             return genActualType(seg.GetRegisterType());
 #endif
