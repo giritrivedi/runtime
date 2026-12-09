@@ -1785,6 +1785,56 @@ emitter::code_t emitter::emitInsCode(instruction ins, insFormat fmt)
 #endif
 }
 
+// l/st/stc/sth take a 12-bit offset. The RXY loads and stores below take 20 bits.
+/*static*/ bool emitter::emitIns_valid_indexed_ldst(instruction ins, ssize_t offset, unsigned scale)
+{
+    if (scale > 1)
+        return false;
+
+    switch (ins)
+    {
+        case INS_l:
+        case INS_st:
+        case INS_stc:
+        case INS_sth:
+            return isValidUimm<12>(offset);
+        case INS_lg:
+        case INS_stg:
+        case INS_llgc:
+        case INS_llgh:
+        case INS_lgb:
+        case INS_lgh:
+        case INS_ley:
+        case INS_ldy:
+        case INS_stey:
+        case INS_stdy:
+            return isValidSimm<20>(offset);
+        default:
+            return false;
+    }
+}
+
+// lay displacement is a signed 20-bit immediate.
+/*static*/ bool emitter::emitIns_valid_imm_for_lay(ssize_t imm)
+{
+    return isValidSimm<20>(imm);
+}
+
+// Index register, or 0 when the instruction has none.
+/*static*/ unsigned emitter::s390xAddrIndex(instrDesc* id)
+{
+    if (id->idIsSmallDsc())
+        return 0;
+
+    regNumber index = id->idReg3();
+    // An unset index is r0. The hardware reads that as no index.
+    if (index == REG_R0)
+        return 0;
+
+    assert((index > REG_R0) && (index <= REG_SP));
+    return (unsigned)index;
+}
+
 // true if this 'imm' can be encoded as a input operand to a ccmp instruction
 /*static*/ bool emitter::emitIns_valid_imm_for_ccmp(INT64 imm)
 {
@@ -6793,6 +6843,38 @@ void emitter::emitIns_R_R_R_I(instruction     ins,
         }
     }
 
+    // Indexed load/store: reg2 is the base, reg3 is the index.
+    if (fmt == IF_NONE)
+    {
+        switch (ins)
+        {
+            case INS_lg:
+            case INS_stg:
+            case INS_lay:
+            case INS_sty:
+            case INS_stcy:
+            case INS_ley:
+            case INS_ldy:
+            case INS_stey:
+            case INS_stdy:
+            case INS_llgf:
+            case INS_llgc:
+            case INS_llgh:
+            case INS_lgb:
+            case INS_lgh:
+            case INS_lgf:
+                fmt = IF_RXY_A;
+                break;
+            case INS_l:
+            case INS_st:
+            case INS_stc:
+            case INS_sth:
+                fmt = IF_RX_A;
+                break;
+            default:
+                break;
+        }
+    }
 
     instrDesc* id = emitNewInstrCns(attr, imm);
 
@@ -10218,7 +10300,7 @@ size_t emitter::emitOutputInstr(insGroup* ig, instrDesc* id, BYTE** dp)
             imm = emitGetInsSC(id); //get instruction's constant value
             assert((imm >= 0) && (imm <= 4095)); 
             op = emitInsCode(ins, fmt);
-            S390_RX_a(dst, op, id->idReg1(), 0, id->idReg2(), imm);
+            S390_RX_a(dst, op, id->idReg1(), s390xAddrIndex(id), id->idReg2(), imm);
             break;
 
         case INS_std:
@@ -10234,33 +10316,33 @@ size_t emitter::emitOutputInstr(insGroup* ig, instrDesc* id, BYTE** dp)
             op = emitInsCode(ins, fmt);
             imm = emitGetInsSC(id);
             assert((imm >= -524288) && (imm <= 524287));
-            S390_RXY_a(dst, op, id->idReg1(), 0, id->idReg2(), imm);
+            S390_RXY_a(dst, op, id->idReg1(), s390xAddrIndex(id), id->idReg2(), imm);
             break;
 
         case INS_stg:
             op = emitInsCode(ins, fmt);
             imm = emitGetInsSC(id);
             assert((imm >= -524288) && (imm <= 524287));
-            S390_RXY_a(dst, op, id->idReg1(), 0, id->idReg2(), imm);
+            S390_RXY_a(dst, op, id->idReg1(), s390xAddrIndex(id), id->idReg2(), imm);
             break;
 
         case INS_stcy:
             op = emitInsCode(ins, fmt);
             imm = emitGetInsSC(id);
             assert((imm >= -524288) && (imm <= 524287));
-            S390_RXY_a(dst, op, id->idReg1(), 0, id->idReg2(), imm);
+            S390_RXY_a(dst, op, id->idReg1(), s390xAddrIndex(id), id->idReg2(), imm);
             break;
 
         case INS_stc:
             op = emitInsCode(ins, fmt);
             imm = emitGetInsSC(id);
-            S390_RX_a(dst, op, id->idReg1(), 0, id->idReg2(), imm);
+            S390_RX_a(dst, op, id->idReg1(), s390xAddrIndex(id), id->idReg2(), imm);
             break;
 
         case INS_sth:
             op = emitInsCode(ins, fmt);
             imm = emitGetInsSC(id);
-            S390_RX_a(dst, op, id->idReg1(), 0, id->idReg2(), imm);
+            S390_RX_a(dst, op, id->idReg1(), s390xAddrIndex(id), id->idReg2(), imm);
             break;
 
         case INS_stmg:
@@ -10281,35 +10363,35 @@ size_t emitter::emitOutputInstr(insGroup* ig, instrDesc* id, BYTE** dp)
             op = emitInsCode(ins, fmt);
             imm = emitGetInsSC(id);
             assert(isValidSimm<20>(imm));
-            S390_RXY_a(dst, op, id->idReg1(), 0, id->idReg2(), imm);
+            S390_RXY_a(dst, op, id->idReg1(), s390xAddrIndex(id), id->idReg2(), imm);
             break;
 
         case INS_l:
             imm = emitGetInsSC(id); //get instruction's constant value
             assert(isValidUimm<12>(imm));
             op = emitInsCode(ins, fmt);
-            S390_RX_a(dst, op, id->idReg1(), 0, id->idReg2(), imm);
+            S390_RX_a(dst, op, id->idReg1(), s390xAddrIndex(id), id->idReg2(), imm);
             break;
 
         case INS_lg:
             op = emitInsCode(ins, fmt);
             imm = emitGetInsSC(id);
             assert(isValidSimm<20>(imm));
-            S390_RXY_a(dst, op, id->idReg1(), 0, id->idReg2(), imm);
+            S390_RXY_a(dst, op, id->idReg1(), s390xAddrIndex(id), id->idReg2(), imm);
             break;
 
         case INS_ley:
             op = emitInsCode(ins, fmt);
             imm = emitGetInsSC(id);
             assert(isValidSimm<20>(imm));
-            S390_RXY_a(dst, op, (id->idReg1() - REG_V0), 0, id->idReg2(), imm);
+            S390_RXY_a(dst, op, (id->idReg1() - REG_V0), s390xAddrIndex(id), id->idReg2(), imm);
             break;
         
         case INS_ldy:
             op = emitInsCode(ins, fmt);
             imm = emitGetInsSC(id);
             assert(isValidSimm<20>(imm));
-            S390_RXY_a(dst, op, (id->idReg1() - REG_V0), 0, id->idReg2(), imm);
+            S390_RXY_a(dst, op, (id->idReg1() - REG_V0), s390xAddrIndex(id), id->idReg2(), imm);
             break;
 
         case INS_lgr:
@@ -10589,14 +10671,14 @@ size_t emitter::emitOutputInstr(insGroup* ig, instrDesc* id, BYTE** dp)
             op = emitInsCode(ins, fmt);
             imm = emitGetInsSC(id);
             assert(isValidSimm<20>(imm));
-            S390_RXY_a(dst, op, (id->idReg1() - REG_V0), 0, id->idReg2(), imm);
+            S390_RXY_a(dst, op, (id->idReg1() - REG_V0), s390xAddrIndex(id), id->idReg2(), imm);
             break;
         
         case INS_stdy:
             op = emitInsCode(ins, fmt);
             imm = emitGetInsSC(id);
             assert(isValidSimm<20>(imm));
-            S390_RXY_a(dst, op, (id->idReg1() - REG_V0), 0, id->idReg2(), imm);
+            S390_RXY_a(dst, op, (id->idReg1() - REG_V0), s390xAddrIndex(id), id->idReg2(), imm);
             break;
 
         case INS_wfasb:
@@ -11035,7 +11117,7 @@ size_t emitter::emitOutputInstr(insGroup* ig, instrDesc* id, BYTE** dp)
         case INS_lgf:
             op = emitInsCode(ins, fmt);
             imm = emitGetInsSC(id);
-            S390_RXY_a(dst, op, id->idReg1(), 0, id->idReg2(), imm);
+            S390_RXY_a(dst, op, id->idReg1(), s390xAddrIndex(id), id->idReg2(), imm);
             break;
         
         case INS_bras:
@@ -13485,6 +13567,13 @@ void emitter::emitDispInsHelp(
             imm = emitGetInsSC(id);
             emitDispReg(id->idReg1(), size, true);
             printf("%d(", (int)imm);
+            {
+                unsigned x2 = s390xAddrIndex(id);
+                if (x2 != 0)
+                {
+                    emitDispReg((regNumber)x2, EA_8BYTE, true);
+                }
+            }
             emitDispReg(id->idReg2(), EA_8BYTE, false);
             printf(")");
             break;
@@ -13498,6 +13587,13 @@ void emitter::emitDispInsHelp(
             imm = emitGetInsSC(id);
             emitDispReg(id->idReg1(), size, true);
             printf("%d(", (int)imm);
+            {
+                unsigned x2 = s390xAddrIndex(id);
+                if (x2 != 0)
+                {
+                    emitDispReg((regNumber)x2, EA_8BYTE, true);
+                }
+            }
             emitDispReg(id->idReg2(), EA_8BYTE, false);
             printf(")");
             break;
@@ -13606,46 +13702,19 @@ void emitter::emitInsLoadStoreOp(instruction ins, emitAttr attr, regNumber dataR
 
         if (indir->HasIndex())
         {
-            GenTree* index = indir->Index();
-
-            if (offset != 0)
+            GenTree*  index    = indir->Index();
+            unsigned  scale    = indir->Scale();
+            regNumber baseReg  = memBase->GetRegNum();
+            regNumber indexReg = index->GetRegNum();
+            if (scale == 0)
             {
-                regNumber tmpReg = codeGen->internalRegisters.GetSingle(indir);
-
-                emitAttr addType = varTypeIsGC(memBase) ? EA_BYREF : EA_PTRSIZE;
-
-                if (emitIns_valid_imm_for_ldst_offset(offset, emitTypeSize(indir->TypeGet())))
-                {
-                        // Generate code to set tmpReg = base + index
-                    emitIns_R_R_R(INS_agrk, addType, tmpReg, memBase->GetRegNum(), index->GetRegNum());
-
-                    noway_assert(emitInsIsLoad(ins) || (tmpReg != dataReg));
-
-                    // Then load/store dataReg from/to [tmpReg + offset]
-                    emitIns_R_R_I(ins, attr, dataReg, tmpReg, offset);
-                }
-                else // large offset
-                {
-                    // First load/store tmpReg with the large offset constant
-                    codeGen->instGen_Set_Reg_To_Imm(EA_PTRSIZE, tmpReg, offset);
-                    // Then add the base register
-                    //      rd = rd + base
-                    emitIns_R_R_R(INS_agrk, addType, tmpReg, tmpReg, memBase->GetRegNum());
-
-                    noway_assert(emitInsIsLoad(ins) || (tmpReg != dataReg));
-                    noway_assert(tmpReg != index->GetRegNum());
-
-                    // Then load/store dataReg from/to [tmpReg + index]
-                    emitIns_R_R_R(INS_agrk, addType, tmpReg, tmpReg, index->GetRegNum());
-                    emitIns_R_R_I(ins, attr, dataReg, tmpReg, 0);
-                }
+                scale = 1;
             }
-            else // (offset == 0)
-            {
-                regNumber tmpReg = codeGen->internalRegisters.GetSingle(indir);
-                emitIns_R_R_R(INS_agrk, EA_PTRSIZE, tmpReg, memBase->GetRegNum(), index->GetRegNum());
-                emitIns_R_R_I(ins, attr, dataReg, tmpReg, 0);
-            }
+
+            noway_assert(emitIns_valid_indexed_ldst(ins, offset, scale));
+            assert(baseReg != REG_R0);
+            assert(indexReg != REG_R0);
+            emitIns_R_R_R_I(ins, attr, dataReg, baseReg, indexReg, offset);
         }
         else // no Index register
         {

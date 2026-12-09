@@ -2752,6 +2752,22 @@ void Lowering::ContainCheckIndir(GenTreeIndir* indirNode)
 #endif // TARGET_ARM
 #endif     
 
+        // Contain an indexed address only when the load or store can encode it.
+        GenTreeAddrMode* lea = addr->AsAddrMode();
+        if (lea->HasIndex())
+        {
+            instruction ins = indirNode->OperIs(GT_STOREIND)
+                                  ? comp->codeGen->ins_Store(indirNode->TypeGet())
+                                  : comp->codeGen->ins_Load(indirNode->TypeGet());
+            unsigned scale = (lea->gtScale == 0) ? 1 : lea->gtScale;
+            // Nullcheck loads from the address register. It has no index slot.
+            if (indirNode->OperIs(GT_NULLCHECK) ||
+                !emitter::emitIns_valid_indexed_ldst(ins, lea->Offset(), scale))
+            {
+                makeContained = false;
+            }
+        }
+
         if (makeContained)
         {
             MakeSrcContained(indirNode, addr);
