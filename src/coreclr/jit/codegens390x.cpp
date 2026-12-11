@@ -4971,9 +4971,9 @@ void CodeGen::genSaveCalleeSavedRegistersHelp(regMaskTP regsToSaveMask, int lowe
     {
         if (maskSaveRegs & 1)
         {
-            emit->emitIns_R_R_I(INS_stg, EA_8BYTE, (regNumber)regNum, REG_SP, lowestCalleeSavedOffset);
-            //compiler->unwindSaveReg((regNumber)regNum, lowestCalleeSavedOffset);
-            lowestCalleeSavedOffset += REGSIZE_BYTES;
+            emit->emitIns_R_R_I(INS_stg, EA_8BYTE, (regNumber)regNum, REG_SP,
+                                S390X_GPR_SAVE_OFFSET(regNum));
+            //compiler->unwindSaveReg((regNumber)regNum, S390X_GPR_SAVE_OFFSET(regNum));
         }
         maskSaveRegs >>= 1;
         regNum += 1;
@@ -5265,6 +5265,20 @@ void CodeGen::genFnEpilog(BasicBlock* block)
 #else  // TARGET_ARM64
 	int totalFrameSize = genTotalFrameSize();
         regNumber lmgBase = compiler->compLocallocUsed ? REG_FPBASE : REG_SPBASE;
+
+        // Restore callee-saved GPRs saved by the prolog, before the lmg reloads SP.
+        {
+            regMaskTP intRegs = regSet.rsMaskCalleeSaved & RBM_INT_CALLEE_SAVED;
+            for (regNumber reg = FIRST_INT_CALLEE_SAVED; reg <= REG_R15; reg = REG_NEXT(reg))
+            {
+                if ((intRegs & genRegMask(reg)) != RBM_NONE)
+                {
+                    GetEmitter()->emitIns_R_R_I(INS_lg, EA_PTRSIZE, reg, lmgBase,
+                                                totalFrameSize + S390X_GPR_SAVE_OFFSET(reg));
+                }
+            }
+        }
+
         GetEmitter()->emitIns_R_R_R_I(INS_lmg, EA_PTRSIZE, REG_FP, REG_SP, lmgBase, totalFrameSize + 88);
         inst_RV(INS_ret, REG_LR, TYP_I_IMPL);
         compiler->unwindReturn(REG_LR);

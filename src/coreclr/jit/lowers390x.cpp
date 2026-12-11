@@ -534,38 +534,7 @@ GenTree* Lowering::LowerMul(GenTreeOp* mul)
 {
     assert(mul->OperIsMul());
 
-    if (comp->opts.OptimizationEnabled() && mul->OperIs(GT_MUL) && mul->IsValidLongMul())
-    {
-        GenTreeCast* op1 = mul->gtGetOp1()->AsCast();
-        GenTree*     op2 = mul->gtGetOp2();
-
-        mul->ClearOverflow();
-        mul->ClearUnsigned();
-        if (op1->IsUnsigned())
-        {
-            mul->SetUnsigned();
-        }
-
-        op1->CastOp()->ClearContained(); // Uncontain any memory operands.
-        mul->gtOp1 = op1->CastOp();
-        BlockRange().Remove(op1);
-
-        if (op2->OperIs(GT_CAST))
-        {
-            op2->AsCast()->CastOp()->ClearContained(); // Uncontain any memory operands.
-            mul->gtOp2 = op2->AsCast()->CastOp();
-            BlockRange().Remove(op2);
-        }
-        else
-        {
-            assert(op2->IsIntegralConst());
-            assert(FitsIn<int32_t>(op2->AsIntConCommon()->IntegralValue()));
-
-            op2->ChangeType(TYP_INT);
-        }
-
-        mul->ChangeOper(GT_MUL_LONG);
-    }
+    // TODO: No GT_MUL_LONG on s390x.
 
     ContainCheckMul(mul);
 
@@ -1062,62 +1031,9 @@ const int POST_INDEXED_ADDRESSING_MAX_DISTANCE = 16;
 //
 bool Lowering::TryMoveAddSubRMWAfterIndir(GenTreeLclVarCommon* store)
 {
-    _ASSERTE(!"NYI");
-    if (!store->OperIs(GT_STORE_LCL_VAR))
-    {
-        return false;
-    }
-
-    unsigned lclNum = store->GetLclNum();
-    if (comp->lvaGetDesc(lclNum)->lvDoNotEnregister)
-    {
-        return false;
-    }
-
-    GenTree* data = store->Data();
-    if (!data->OperIs(GT_ADD, GT_SUB) || data->gtOverflow())
-    {
-        return false;
-    }
-
-    GenTree* op1 = data->gtGetOp1();
-    GenTree* op2 = data->gtGetOp2();
-    if (!op1->OperIs(GT_LCL_VAR) || !op2->isContainedIntOrIImmed())
-    {
-        return false;
-    }
-
-    if (op1->AsLclVarCommon()->GetLclNum() != lclNum)
-    {
-        return false;
-    }
-
-    int maxCount = min(m_blockIndirs.Height(), POST_INDEXED_ADDRESSING_MAX_DISTANCE / 2);
-    for (int i = 0; i < maxCount; i++)
-    {
-        SavedIndir& prev = m_blockIndirs.TopRef(i);
-        if ((prev.AddrBase->GetLclNum() != lclNum) || (prev.Offset != 0))
-        {
-            continue;
-        }
-
-        GenTreeIndir* prevIndir = prev.Indir;
-        if ((prevIndir == nullptr) || (prevIndir->gtNext == nullptr))
-        {
-            continue;
-        }
-
-        JITDUMP(
-            "[%06u] is an an RMW ADD/SUB on local V%02u which is used as the address to [%06u]. Trying to make them adjacent.\n",
-            Compiler::dspTreeID(store), lclNum, Compiler::dspTreeID(prevIndir));
-
-        if (TryMakeIndirAndStoreAdjacent(prevIndir, store))
-        {
-            prev.Indir = nullptr;
-            return true;
-        }
-    }
-
+    // s390x has no post-indexed addressing mode (a load/store that also updates
+    // its base register), so there is nothing to combine the RMW add/sub with.
+    // Moving the store next to the indirection would gain nothing.
     return false;
 }
 
