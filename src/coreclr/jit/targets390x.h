@@ -270,6 +270,9 @@
 
   #define S390X_REG_SAVE_AREA_SIZE  160    // Z ABI: 160-byte register save area at SP+0
 
+  // rN is saved at SP + 8*N in the RSA.
+  #define S390X_GPR_SAVE_OFFSET(reg) ((int)(reg) * REGSIZE_BYTES)
+
   #define FIRST_ARG_STACK_OFFS      S390X_REG_SAVE_AREA_SIZE 
 
   // On s390x there is no dedicated out-of-band return-buffer register (hasFixedRetBuffReg() returns false).

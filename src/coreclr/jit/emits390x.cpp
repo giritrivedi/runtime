@@ -1671,39 +1671,7 @@ emitter::code_t emitter::emitInsCode(instruction ins, insFormat fmt)
 // true if this 'imm' can be encoded as a input operand to a vector movi instruction
 /*static*/ bool emitter::emitIns_valid_imm_for_movi(INT64 imm, emitAttr elemsize)
 {
-    _ASSERTE(!"NYI");
-#if 0
-    if (elemsize == EA_8BYTE)
-    {
-        UINT64 uimm = imm;
-        while (uimm != 0)
-        {
-            INT64 loByte = uimm & 0xFF;
-            if ((loByte == 0) || (loByte == 0xFF))
-            {
-                uimm >>= 8;
-            }
-            else
-            {
-                return false;
-            }
-        }
-        assert(uimm == 0);
-        return true;
-    }
-    else
-    {
-        // First try the standard 'byteShifted immediate' imm(i8,bySh)
-        if (canEncodeByteShiftedImm(imm, elemsize, true))
-            return true;
-
-        // Next try the ones-complement form of the 'immediate' imm(i8,bySh)
-        ssize_t notOfImm = NOT_helper(imm, getBitWidth(elemsize));
-        if (canEncodeByteShiftedImm(notOfImm, elemsize, true))
-            return true;
-    }
     return false;
-#endif
 }
 
 // true if this 'imm' can be encoded as a input operand to a fmov instruction
@@ -1718,15 +1686,8 @@ emitter::code_t emitter::emitInsCode(instruction ins, insFormat fmt)
 // true if this 'imm' can be encoded as a input operand to an add instruction
 /*static*/ bool emitter::emitIns_valid_imm_for_add(INT64 imm, emitAttr size)
 {
-   // _ASSERTE(!"NYI");
-//#if 0
-    if (unsigned_abs(imm) <= 0x0fff)
-        return true;
-    else if (canEncodeWithShiftImmBy12(imm)) // Try the shifted by 12 encoding
-        return true;
-
-    return false;
-//#endif
+    // AGFI/AFI take a 32-bit signed immediate (AGHI/AHI take 16-bit signed).
+    return isValidSimm<32>(imm);
 }
 
 // true if this 'imm' can be encoded as a input operand to an non-add/sub alu instruction
@@ -1741,22 +1702,13 @@ emitter::code_t emitter::emitInsCode(instruction ins, insFormat fmt)
 // true if this 'imm' can be encoded as a input operand to an non-add/sub alu instruction
 /*static*/ bool emitter::emitIns_valid_imm_for_alu(INT64 imm, emitAttr size)
 {
-    _ASSERTE(!"NYI");
-#if 0
-    if (canEncodeBitMaskImm(imm, size))
-        return true;
-
     return false;
-#endif
 }
 
 // true if this 'imm' can be encoded as the offset in an unscaled ldr/str instruction
 /*static*/ bool emitter::emitIns_valid_imm_for_unscaled_ldst_offset(INT64 imm)
 {
-    _ASSERTE(!"NYI");
-#if 0
-    return (imm >= -256) && (imm <= 255);
-#endif
+    return false;
 }
 
 // true if this 'imm' can be encoded as the offset in a ldr/str instruction
@@ -1788,21 +1740,13 @@ emitter::code_t emitter::emitInsCode(instruction ins, insFormat fmt)
 // true if this 'imm' can be encoded as a input operand to a ccmp instruction
 /*static*/ bool emitter::emitIns_valid_imm_for_ccmp(INT64 imm)
 {
-    _ASSERTE(!"NYI");
-#if 0
-    return ((imm & 0x01f) == imm);
-#endif
+    return false;
 }
 
 // true if 'imm' can be encoded as an offset in a ldp/stp instruction
 /*static*/ bool emitter::canEncodeLoadOrStorePairOffset(INT64 imm, emitAttr attr)
 {
-    _ASSERTE(!"NYI");
-#if 0
-    assert((attr == EA_4BYTE) || (attr == EA_8BYTE) || (attr == EA_16BYTE));
-    const int size = EA_SIZE_IN_BYTES(attr);
-    return (imm % size == 0) && (imm >= -64 * size) && (imm < 64 * size);
-#endif
+    return false;
 }
 
 /************************************************************************
@@ -1812,11 +1756,8 @@ emitter::code_t emitter::emitInsCode(instruction ins, insFormat fmt)
 
 /*static*/ unsigned emitter::NaturalScale_helper(emitAttr size)
 {
-    _ASSERTE(!"NYI");
-#if 0
     assert(size == EA_1BYTE || size == EA_2BYTE || size == EA_4BYTE || size == EA_8BYTE || size == EA_16BYTE);
     return BitOperations::Log2((unsigned)size);
-#endif
 }
 
 /************************************************************************
@@ -1989,31 +1930,16 @@ emitter::code_t emitter::emitInsCode(instruction ins, insFormat fmt)
 /*****************************************************************************
  *
  *  Check if an immediate can use the left shifted by 12 bits encoding
+ *
+ *  s390x has no shifted-immediate form of add/sub. Immediates are encoded
+ *  directly in the instruction: 16-bit signed (AHI/AGHI), 32-bit signed
+ *  (AFI/AGFI), or as a 20-bit signed displacement (LAY). So no immediate
+ *  can be encoded by shifting it left by 12 bits.
  */
 
 /*static*/ bool emitter::canEncodeWithShiftImmBy12(INT64 imm)
 {
-    _ASSERTE(!"NYI");
-#if 0
-    if (imm < 0)
-    {
-        imm = -imm; // convert to unsigned
-    }
-
-    if (imm < 0)
-    {
-        return false; // Must be MIN_INT64
-    }
-
-    if ((imm & 0xfff) != 0) // Now the low 12 bits all have to be zero
-    {
-        return false;
-    }
-
-    imm >>= 12; // shift right by 12 bits
-
-    return (imm <= 0x0fff); // Does it fit in 12 bits
-#endif
+    return false;
 }
 
 /*****************************************************************************
@@ -2056,219 +1982,7 @@ emitter::code_t emitter::emitInsCode(instruction ins, insFormat fmt)
 
 /*static*/ bool emitter::canEncodeBitMaskImm(INT64 imm, emitAttr size, emitter::bitMaskImm* wbBMI)
 {
-#if 0
-    unsigned immWidth = getBitWidth(size);
-    unsigned maxLen;
-
-    switch (size)
-    {
-        case EA_1BYTE:
-            maxLen = 3;
-            break;
-
-        case EA_2BYTE:
-            maxLen = 4;
-            break;
-
-        case EA_4BYTE:
-            maxLen = 5;
-            break;
-
-        case EA_8BYTE:
-            maxLen = 6;
-            break;
-
-        default:
-            assert(!"Invalid size");
-            maxLen = 0;
-            break;
-    }
-
-    imm = normalizeImm64(imm, size);
-
-    // Starting with len=1, elemWidth is 2 bits
-    //               len=2, elemWidth is 4 bits
-    //               len=3, elemWidth is 8 bits
-    //               len=4, elemWidth is 16 bits
-    //               len=5, elemWidth is 32 bits
-    //               len=6, elemWidth is 64 bits
-    //
-    for (unsigned len = 1; (len <= maxLen); len++)
-    {
-        unsigned elemWidth = 1 << len;
-        UINT64   elemMask  = ((UINT64)-1) >> (64 - elemWidth);
-        UINT64   tempImm   = (UINT64)imm;        // A working copy of 'imm' that we can mutate
-        UINT64   elemVal   = tempImm & elemMask; // The low 'elemWidth' bits of 'imm'
-
-        // Check for all 1's or 0's as these can't be encoded
-        if ((elemVal == 0) || (elemVal == elemMask))
-            continue;
-
-        // 'checkedBits' is the count of bits that are known to match 'elemVal' when replicated
-        unsigned checkedBits = elemWidth; // by definition the first 'elemWidth' bits match
-
-        // Now check to see if each of the next bits match...
-        //
-        while (checkedBits < immWidth)
-        {
-            tempImm >>= elemWidth;
-
-            UINT64 nextElem = tempImm & elemMask;
-            if (nextElem != elemVal)
-            {
-                // Not matching, exit this loop and checkedBits will not be equal to immWidth
-                break;
-            }
-
-            // The 'nextElem' is matching, so increment 'checkedBits'
-            checkedBits += elemWidth;
-        }
-
-        // Did the full immediate contain bits that can be formed by repeating 'elemVal'?
-        if (checkedBits == immWidth)
-        {
-            // We are not quite done, since the only values that we can encode as a
-            // 'bitmask immediate' are those that can be formed by starting with a
-            // bit string of 0*1* that is rotated by some number of bits.
-            //
-            // We check to see if 'elemVal' can be formed using these restrictions.
-            //
-            // Observation:
-            // Rotating by one bit any value that passes these restrictions
-            // can be xor-ed with the original value and will result it a string
-            // of bits that have exactly two 1 bits: 'elemRorXor'
-            // Further the distance between the two one bits tells us the value
-            // of S and the location of the 1 bits tells us the value of R
-            //
-            // Some examples:   (immWidth is 8)
-            //
-            // S=4,R=0   S=5,R=3   S=3,R=6
-            // elemVal:        00001111  11100011  00011100
-            // elemRor:        10000111  11110001  00001110
-            // elemRorXor:     10001000  00010010  00010010
-            //      compute S  45678---  ---5678-  ---3210-
-            //      compute R  01234567  ---34567  ------67
-
-            UINT64 elemRor    = ROR_helper(elemVal, 1, elemWidth); // Rotate 'elemVal' Right by one bit
-            UINT64 elemRorXor = elemVal ^ elemRor;                 // Xor elemVal and elemRor
-
-            // If we only have a two-bit change in elemROR then we can form a mask for this value
-            unsigned bitCount = 0;
-            UINT64   oneBit   = 0x1;
-            unsigned R        = elemWidth; // R is shift count for ROR (rotate right shift)
-            unsigned S        = 0;         // S is number of consecutive one bits
-            int      incr     = -1;
-
-            // Loop over the 'elemWidth' bits in 'elemRorXor'
-            //
-            for (unsigned bitNum = 0; bitNum < elemWidth; bitNum++)
-            {
-                if (incr == -1)
-                {
-                    R--; // We decrement R by one whenever incr is -1
-                }
-                if (bitCount == 1)
-                {
-                    S += incr; // We incr/decr S, after we find the first one bit in 'elemRorXor'
-                }
-
-                // Is this bit position a 1 bit in 'elemRorXor'?
-                //
-                if (oneBit & elemRorXor)
-                {
-                    bitCount++;
-                    // Is this the first 1 bit that we found in 'elemRorXor'?
-                    if (bitCount == 1)
-                    {
-                        // Does this 1 bit represent a transition to zero bits?
-                        bool toZeros = ((oneBit & elemVal) != 0);
-                        if (toZeros)
-                        {
-                            // S :: Count down from elemWidth
-                            S    = elemWidth;
-                            incr = -1;
-                        }
-                        else // this 1 bit represent a transition to one bits.
-                        {
-                            // S :: Count up from zero
-                            S    = 0;
-                            incr = +1;
-                        }
-                    }
-                    else // bitCount > 1
-                    {
-                        // We found the second (or third...) 1 bit in 'elemRorXor'
-                        incr = 0; // stop decrementing 'R'
-
-                        if (bitCount > 2)
-                        {
-                            // More than 2 transitions from 0/1 in 'elemVal'
-                            // This means that 'elemVal' can't be encoded
-                            // using a 'bitmask immediate'.
-                            //
-                            // Furthermore, it will continue to fail
-                            // with any larger 'len' that we try.
-                            // so just return false.
-                            //
-                            return false;
-                        }
-                    }
-                }
-
-                // shift oneBit left by one bit to test the next position
-                oneBit <<= 1;
-            }
-
-            // We expect that bitCount will always be two at this point
-            // but just in case return false for any bad cases.
-            //
-            assert(bitCount == 2);
-            if (bitCount != 2)
-                return false;
-
-            // Perform some sanity checks on the values of 'S' and 'R'
-            assert(S > 0);
-            assert(S < elemWidth);
-            assert(R < elemWidth);
-
-            // Does the caller want us to return the N,R,S encoding values?
-            //
-            if (wbBMI != nullptr)
-            {
-
-                // The encoding used for S is one less than the
-                //  number of consecutive one bits
-                S--;
-
-                if (len == 6)
-                {
-                    wbBMI->immN = 1;
-                }
-                else
-                {
-                    wbBMI->immN = 0;
-                    // The encoding used for 'S' here is a bit peculiar.
-                    //
-                    // The upper bits need to be complemented, followed by a zero bit
-                    // then the value of 'S-1'
-                    //
-                    unsigned upperBitsOfS = 64 - (1 << (len + 1));
-                    S |= upperBitsOfS;
-                }
-                wbBMI->immR = R;
-                wbBMI->immS = S;
-
-                // Verify that what we are returning is correct.
-                assert(imm == emitDecodeBitMaskImm(*wbBMI, size));
-            }
-            // Tell the caller that we can successfully encode this immediate
-            // using a 'bitmask immediate'.
-            //
-            return true;
-        }
-    }
     return false;
-#endif
 }
 
 /************************************************************************

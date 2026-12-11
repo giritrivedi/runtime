@@ -2779,7 +2779,12 @@ void Compiler::compInitOptions(JitFlags* jitFlags)
 
 #if FEATURE_FASTTAILCALL
     // By default fast tail calls are enabled.
+#if defined(TARGET_S390X)
+    // TODO: genCallInstruction to be implemented
+    opts.compFastTailCalls = false;
+#else
     opts.compFastTailCalls = true;
+#endif
 #endif // FEATURE_FASTTAILCALL
 
     // Profile data

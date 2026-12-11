@@ -1971,6 +1971,11 @@ int LinearScan::BuildNode(GenTree* tree)
                             buildInternalIntRegisterDefForNode(tree);
                         }
                     }
+                    else
+                    {
+                        // Zeroing loop needs a counter register (>4095).
+                        buildInternalIntRegisterDefForNode(tree);
+                    }
                 }
             }
             else
