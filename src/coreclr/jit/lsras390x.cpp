@@ -2044,6 +2044,15 @@ int LinearScan::BuildNode(GenTree* tree)
                 }
             }
             assert(dstCount == 1);
+            if ((base != nullptr) && (index != nullptr))
+            {
+                DWORD scale;
+                BitScanForward(&scale, lea->gtScale);
+                if (scale > 0)
+                {
+                    buildInternalIntRegisterDefForNode(tree);
+                }
+            }
 
             // lay holds a 20-bit offset and cannot use r0 as the base.
             bool layFits = (index != nullptr) && (cns != 0) && emitter::emitIns_valid_imm_for_lay(cns);

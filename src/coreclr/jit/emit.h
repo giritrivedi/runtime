@@ -1277,6 +1277,14 @@ protected:
                 case INS_wfcdb:
                 case INS_wflcsb:
                 case INS_wflcdb:
+                case INS_wflpsb:
+                case INS_wflpdb:
+                case INS_wfisb:
+                case INS_wfidb:
+                case INS_wfmaxsb:
+                case INS_wfmaxdb:
+                case INS_wfminsb:
+                case INS_wfmindb:
                 case INS_vlr:
                 case INS_vleg:
                 case INS_vlef:
