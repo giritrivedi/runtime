@@ -4853,7 +4853,7 @@ void CodeGen::genLeaInstruction(GenTreeAddrMode* lea)
         genScaledAdd(EA_PTRSIZE, targetReg, memBase->GetRegNum(), index->GetRegNum(), scale);
         if (offset != 0)
         {
-            if (emitter::emitIns_valid_imm_for_lay(offset))
+            if (emitter::isValidSimm<20>(offset))
             {
                 // target = target + offset. r0 means no base.
                 assert(targetReg != REG_R0);
