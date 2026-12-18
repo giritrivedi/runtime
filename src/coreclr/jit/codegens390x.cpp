@@ -1876,643 +1876,6 @@ void CodeGen::genCodeForStoreInd(GenTreeStoreInd* tree)
     GetEmitter()->emitInsLoadStoreOp(ins, emitActualTypeSize(type), dataReg, tree);
 }
 
-//#ifdef TARGET_ARM64
-
-// The following classes
-//   - InitBlockUnrollHelper
-//   - CopyBlockUnrollHelper
-// encapsulate algorithms that produce instruction sequences for inlined equivalents of memset() and memcpy() functions.
-//
-// Each class has a private template function that accepts an "InstructionStream" as a template class argument:
-//   - InitBlockUnrollHelper::UnrollInitBlock<InstructionStream>(startDstOffset, byteCount, initValue)
-//   - CopyBlockUnrollHelper::UnrollCopyBlock<InstructionStream>(startSrcOffset, startDstOffset, byteCount)
-//
-// The design goal is to separate optimization approaches implemented by the algorithms
-// from the target platform specific details.
-//
-// InstructionStream is a "stream" of load/store instructions (i.e. ldr/ldp/str/stp) that represents an instruction
-// sequence that will initialize a memory region with some value or copy values from one memory region to another.
-//
-// As far as UnrollInitBlock and UnrollCopyBlock concerned, InstructionStream implements the following class member
-// functions:
-//   - LoadPairRegs(offset, regSizeBytes)
-//   - StorePairRegs(offset, regSizeBytes)
-//   - LoadReg(offset, regSizeBytes)
-//   - StoreReg(offset, regSizeBytes)
-//
-// There are three implementations of InstructionStream:
-//   - CountingStream that counts how many instructions were pushed out of the stream
-//   - VerifyingStream that validates that all the instructions in the stream are encodable on Arm64
-//   - ProducingStream that maps the function to corresponding emitter functions
-//
-// The idea behind the design is that decision regarding what instruction sequence to emit
-// (scalar instructions vs. SIMD instructions) is made by execution an algorithm producing an instruction sequence
-// while counting the number of produced instructions and verifying that all the instructions are encodable.
-//
-// For example, using SIMD instructions might produce a shorter sequence but require "spilling" a value of a starting
-// address
-// to an integer register (due to stricter offset alignment rules for 16-byte wide SIMD instructions).
-// This the CodeGen can take this fact into account before emitting an instruction sequence.
-//
-// Alternative design might have had VerifyingStream and ProducingStream fused into one class
-// that would allow to undo an instruction if the sequence is not fully encodable.
-
-class CountingStream
-{
-public:
-    CountingStream()
-    {
-        instrCount = 0;
-    }
-
-    void LoadPairRegs(int offset, unsigned regSizeBytes)
-    {
-        instrCount++;
-    }
-
-    void StorePairRegs(int offset, unsigned regSizeBytes)
-    {
-        instrCount++;
-    }
-
-    void LoadReg(int offset, unsigned regSizeBytes)
-    {
-        instrCount++;
-    }
-
-    void StoreReg(int offset, unsigned regSizeBytes)
-    {
-        instrCount++;
-    }
-
-    unsigned InstructionCount() const
-    {
-        return instrCount;
-    }
-
-private:
-    unsigned instrCount;
-};
-
-class VerifyingStream
-{
-public:
-    VerifyingStream()
-    {
-        canEncodeAllLoads  = true;
-        canEncodeAllStores = true;
-    }
-
-    void LoadPairRegs(int offset, unsigned regSizeBytes)
-    {
-        canEncodeAllLoads = canEncodeAllLoads && emitter::canEncodeLoadOrStorePairOffset(offset, EA_SIZE(regSizeBytes));
-    }
-
-    void StorePairRegs(int offset, unsigned regSizeBytes)
-    {
-        canEncodeAllStores =
-            canEncodeAllStores && emitter::canEncodeLoadOrStorePairOffset(offset, EA_SIZE(regSizeBytes));
-    }
-
-    void LoadReg(int offset, unsigned regSizeBytes)
-    {
-        canEncodeAllLoads =
-            canEncodeAllLoads && emitter::emitIns_valid_imm_for_ldst_offset(offset, EA_SIZE(regSizeBytes));
-    }
-
-    void StoreReg(int offset, unsigned regSizeBytes)
-    {
-        canEncodeAllStores =
-            canEncodeAllStores && emitter::emitIns_valid_imm_for_ldst_offset(offset, EA_SIZE(regSizeBytes));
-    }
-
-    bool CanEncodeAllLoads() const
-    {
-        return canEncodeAllLoads;
-    }
-
-    bool CanEncodeAllStores() const
-    {
-        return canEncodeAllStores;
-    }
-
-private:
-    bool canEncodeAllLoads;
-    bool canEncodeAllStores;
-};
-
-class ProducingStreamBaseInstrs
-{
-public:
-    ProducingStreamBaseInstrs(regNumber intReg1, regNumber intReg2, regNumber addrReg, emitter* emitter)
-        : intReg1(intReg1)
-        , intReg2(intReg2)
-        , addrReg(addrReg)
-        , emitter(emitter)
-    {
-    }
-
-    void LoadPairRegs(int offset, unsigned regSizeBytes)
-    {
-        assert(regSizeBytes == 8);
-
-        //emitter->emitIns_R_R_R_I(INS_ldp, EA_SIZE(regSizeBytes), intReg1, intReg2, addrReg, offset);
-    }
-
-    void StorePairRegs(int offset, unsigned regSizeBytes)
-    {
-        assert(regSizeBytes == 8);
-
-    //    emitter->emitIns_R_R_R_I(INS_stp, EA_SIZE(regSizeBytes), intReg1, intReg2, addrReg, offset);
-    }
-
-    void LoadReg(int offset, unsigned regSizeBytes)
-    {
-        instruction ins = INS_l;
-
-        if (regSizeBytes == 1)
-        {
-            ins = INS_lgb;
-        }
-        else if (regSizeBytes == 2)
-        {
-            ins = INS_lgh;
-        }
-
-        emitter->emitIns_R_R_I(ins, EA_SIZE(regSizeBytes), intReg1, addrReg, offset);
-    }
-
-    void StoreReg(int offset, unsigned regSizeBytes)
-    {
-        instruction ins = INS_st;
-
-        if (regSizeBytes == 1)
-        {
-            ins = INS_stc;
-        }
-        else if (regSizeBytes == 2)
-        {
-            ins = INS_sth;
-        }
-
-        emitter->emitIns_R_R_I(ins, EA_SIZE(regSizeBytes), intReg1, addrReg, offset);
-    }
-
-private:
-    const regNumber      intReg1;
-    const regNumber      intReg2;
-    const regNumber      addrReg;
-    class emitter* const emitter;
-};
-
-class ProducingStream
-{
-public:
-    ProducingStream(regNumber intReg1, regNumber simdReg1, regNumber simdReg2, regNumber addrReg, emitter* emitter)
-        : intReg1(intReg1)
-        , simdReg1(simdReg1)
-        , simdReg2(simdReg2)
-        , addrReg(addrReg)
-        , emitter(emitter)
-    {
-    }
-
-    void LoadPairRegs(int offset, unsigned regSizeBytes)
-    {
-	_ASSERTE(!"NYI");
-        assert((regSizeBytes == 8) || (regSizeBytes == 16));
-
-      //  emitter->emitIns_R_R_R_I(INS_ldp, EA_SIZE(regSizeBytes), simdReg1, simdReg2, addrReg, offset);
-    }
-
-    void StorePairRegs(int offset, unsigned regSizeBytes)
-    {
-	_ASSERTE(!"NYI");
-        assert((regSizeBytes == 8) || (regSizeBytes == 16));
-
-      //  emitter->emitIns_R_R_R_I(INS_stp, EA_SIZE(regSizeBytes), simdReg1, simdReg2, addrReg, offset);
-    }
-
-    void LoadReg(int offset, unsigned regSizeBytes)
-    {
-        instruction ins = INS_l;
-
-        // Note that 'intReg1' can be unavailable.
-        // If that is the case, then use SIMD instruction ldr and
-        // 'simdReg1' as a temporary register.
-        regNumber tempReg;
-
-        if ((regSizeBytes == 16) || (intReg1 == REG_NA))
-        {
-            tempReg = simdReg1;
-        }
-        else
-        {
-            tempReg = intReg1;
-
-            if (regSizeBytes == 1)
-            {
-                ins = INS_lgb;
-            }
-            else if (regSizeBytes == 2)
-            {
-                ins = INS_lgh;
-            }
-        }
-
-        emitter->emitIns_R_R_I(ins, EA_SIZE(regSizeBytes), tempReg, addrReg, offset);
-    }
-
-    void StoreReg(int offset, unsigned regSizeBytes)
-    {
-        instruction ins = INS_st;
-
-        // Note that 'intReg1' can be unavailable.
-        // If that is the case, then use SIMD instruction ldr and
-        // 'simdReg1' as a temporary register.
-        regNumber tempReg;
-
-        if ((regSizeBytes == 16) || (intReg1 == REG_NA))
-        {
-            tempReg = simdReg1;
-        }
-        else
-        {
-            tempReg = intReg1;
-
-            if (regSizeBytes == 1)
-            {
-                ins = INS_stc;
-            }
-            else if (regSizeBytes == 2)
-            {
-                ins = INS_sth;
-            }
-        }
-
-        emitter->emitIns_R_R_I(ins, EA_SIZE(regSizeBytes), tempReg, addrReg, offset);
-    }
-
-private:
-    const regNumber      intReg1;
-    const regNumber      simdReg1;
-    const regNumber      simdReg2;
-    const regNumber      addrReg;
-    class emitter* const emitter;
-};
-
-class BlockUnrollHelper
-{
-public:
-    // The following function returns a 'size' bytes that
-    //   1) is greater or equal to 'byteCount' and
-    //   2) can be read or written by a single instruction on Arm64.
-    // For example, Arm64 ISA has ldrb/strb and ldrh/strh that
-    // load/store 1 or 2 bytes, correspondingly.
-    // However, there are no instructions that can load/store 3 bytes and
-    // the next "smallest" instruction is ldr/str that operates on 4 byte granularity.
-    static unsigned GetRegSizeAtLeastBytes(unsigned byteCount)
-    {
-        assert(byteCount != 0);
-        assert(byteCount < 16);
-
-        unsigned regSizeBytes = byteCount;
-
-        if (byteCount > 8)
-        {
-            regSizeBytes = 16;
-        }
-        else if (byteCount > 4)
-        {
-            regSizeBytes = 8;
-        }
-        else if (byteCount > 2)
-        {
-            regSizeBytes = 4;
-        }
-
-        return regSizeBytes;
-    }
-};
-
-class InitBlockUnrollHelper
-{
-public:
-    InitBlockUnrollHelper(int dstOffset, unsigned byteCount)
-        : dstStartOffset(dstOffset)
-        , byteCount(byteCount)
-    {
-    }
-
-    int GetDstOffset() const
-    {
-        return dstStartOffset;
-    }
-
-    void SetDstOffset(int dstOffset)
-    {
-        dstStartOffset = dstOffset;
-    }
-
-    bool CanEncodeAllOffsets(int regSizeBytes) const
-    {
-        VerifyingStream instrStream;
-        UnrollInitBlock(instrStream, regSizeBytes);
-
-        return instrStream.CanEncodeAllStores();
-    }
-
-    unsigned InstructionCount(int regSizeBytes) const
-    {
-        CountingStream instrStream;
-        UnrollInitBlock(instrStream, regSizeBytes);
-
-        return instrStream.InstructionCount();
-    }
-
-    void Unroll(regNumber intReg, regNumber simdReg, regNumber addrReg, emitter* emitter) const
-    {
-        ProducingStream instrStream(intReg, simdReg, simdReg, addrReg, emitter);
-        UnrollInitBlock(instrStream, FP_REGSIZE_BYTES);
-    }
-
-    void UnrollBaseInstrs(regNumber intReg, regNumber addrReg, emitter* emitter) const
-    {
-        ProducingStreamBaseInstrs instrStream(intReg, intReg, addrReg, emitter);
-        UnrollInitBlock(instrStream, REGSIZE_BYTES);
-    }
-
-private:
-    template <class InstructionStream>
-    void UnrollInitBlock(InstructionStream& instrStream, int initialRegSizeBytes) const
-    {
-        assert((initialRegSizeBytes == 8) || (initialRegSizeBytes == 16));
-
-        int       offset    = dstStartOffset;
-        const int endOffset = offset + byteCount;
-
-        const int storePairRegsAlignment   = initialRegSizeBytes;
-        const int storePairRegsWritesBytes = 2 * initialRegSizeBytes;
-
-        const int offsetAligned           = AlignUp((UINT)offset, storePairRegsAlignment);
-        const int storePairRegsInstrCount = (endOffset - offsetAligned) / storePairRegsWritesBytes;
-
-        if (storePairRegsInstrCount > 0)
-        {
-            if (offset != offsetAligned)
-            {
-                const int firstRegSizeBytes = BlockUnrollHelper::GetRegSizeAtLeastBytes(offsetAligned - offset);
-                instrStream.StoreReg(offset, firstRegSizeBytes);
-                offset = offsetAligned;
-            }
-
-            while (endOffset - offset >= storePairRegsWritesBytes)
-            {
-                instrStream.StorePairRegs(offset, initialRegSizeBytes);
-                offset += storePairRegsWritesBytes;
-            }
-
-            if (endOffset - offset >= initialRegSizeBytes)
-            {
-                instrStream.StoreReg(offset, initialRegSizeBytes);
-                offset += initialRegSizeBytes;
-            }
-
-            if (offset != endOffset)
-            {
-                const int lastRegSizeBytes = BlockUnrollHelper::GetRegSizeAtLeastBytes(endOffset - offset);
-                instrStream.StoreReg(endOffset - lastRegSizeBytes, lastRegSizeBytes);
-            }
-        }
-        else
-        {
-            bool isSafeToWriteBehind = false;
-
-            while (endOffset - offset >= initialRegSizeBytes)
-            {
-                instrStream.StoreReg(offset, initialRegSizeBytes);
-                offset += initialRegSizeBytes;
-                isSafeToWriteBehind = true;
-            }
-
-            assert(endOffset - offset < initialRegSizeBytes);
-
-            while (offset != endOffset)
-            {
-                if (isSafeToWriteBehind)
-                {
-                    assert(endOffset - offset < initialRegSizeBytes);
-                    const int lastRegSizeBytes = BlockUnrollHelper::GetRegSizeAtLeastBytes(endOffset - offset);
-                    instrStream.StoreReg(endOffset - lastRegSizeBytes, lastRegSizeBytes);
-                    break;
-                }
-
-                if (offset + initialRegSizeBytes > endOffset)
-                {
-                    initialRegSizeBytes = initialRegSizeBytes / 2;
-                }
-                else
-                {
-                    instrStream.StoreReg(offset, initialRegSizeBytes);
-                    offset += initialRegSizeBytes;
-                    isSafeToWriteBehind = true;
-                }
-            }
-        }
-    }
-
-    int            dstStartOffset;
-    const unsigned byteCount;
-};
-
-class CopyBlockUnrollHelper
-{
-public:
-    CopyBlockUnrollHelper(int srcOffset, int dstOffset, unsigned byteCount)
-        : srcStartOffset(srcOffset)
-        , dstStartOffset(dstOffset)
-        , byteCount(byteCount)
-    {
-    }
-
-    int GetSrcOffset() const
-    {
-        return srcStartOffset;
-    }
-
-    int GetDstOffset() const
-    {
-        return dstStartOffset;
-    }
-
-    void SetSrcOffset(int srcOffset)
-    {
-        srcStartOffset = srcOffset;
-    }
-
-    void SetDstOffset(int dstOffset)
-    {
-        dstStartOffset = dstOffset;
-    }
-
-    unsigned InstructionCount(int regSizeBytes) const
-    {
-        CountingStream instrStream;
-        UnrollCopyBlock(instrStream, instrStream, regSizeBytes);
-
-        return instrStream.InstructionCount();
-    }
-
-    bool CanEncodeAllOffsets(int regSizeBytes) const
-    {
-        bool canEncodeAllLoads  = true;
-        bool canEncodeAllStores = true;
-
-        TryEncodeAllOffsets(regSizeBytes, &canEncodeAllLoads, &canEncodeAllStores);
-        return canEncodeAllLoads && canEncodeAllStores;
-    }
-
-    void TryEncodeAllOffsets(int regSizeBytes, bool* pCanEncodeAllLoads, bool* pCanEncodeAllStores) const
-    {
-        assert(pCanEncodeAllLoads != nullptr);
-        assert(pCanEncodeAllStores != nullptr);
-
-        VerifyingStream instrStream;
-        UnrollCopyBlock(instrStream, instrStream, regSizeBytes);
-
-        *pCanEncodeAllLoads  = instrStream.CanEncodeAllLoads();
-        *pCanEncodeAllStores = instrStream.CanEncodeAllStores();
-    }
-
-    void Unroll(unsigned  initialRegSizeBytes,
-                regNumber intReg,
-                regNumber simdReg1,
-                regNumber simdReg2,
-                regNumber srcAddrReg,
-                regNumber dstAddrReg,
-                emitter*  emitter) const
-    {
-        ProducingStream loadStream(intReg, simdReg1, simdReg2, srcAddrReg, emitter);
-        ProducingStream storeStream(intReg, simdReg1, simdReg2, dstAddrReg, emitter);
-        UnrollCopyBlock(loadStream, storeStream, initialRegSizeBytes);
-    }
-
-    void UnrollBaseInstrs(
-        regNumber intReg1, regNumber intReg2, regNumber srcAddrReg, regNumber dstAddrReg, emitter* emitter) const
-    {
-        ProducingStreamBaseInstrs loadStream(intReg1, intReg2, srcAddrReg, emitter);
-        ProducingStreamBaseInstrs storeStream(intReg1, intReg2, dstAddrReg, emitter);
-        UnrollCopyBlock(loadStream, storeStream, REGSIZE_BYTES);
-    }
-
-private:
-    template <class InstructionStream>
-    void UnrollCopyBlock(InstructionStream& loadStream, InstructionStream& storeStream, int initialRegSizeBytes) const
-    {
-        assert((initialRegSizeBytes == 8) || (initialRegSizeBytes == 16));
-
-        int srcOffset = srcStartOffset;
-        int dstOffset = dstStartOffset;
-
-        const int endSrcOffset = srcOffset + byteCount;
-        const int endDstOffset = dstOffset + byteCount;
-
-        const int storePairRegsAlignment   = initialRegSizeBytes;
-        const int storePairRegsWritesBytes = 2 * initialRegSizeBytes;
-
-        const int dstOffsetAligned = AlignUp((UINT)dstOffset, storePairRegsAlignment);
-
-        if (byteCount >= (unsigned)storePairRegsWritesBytes)
-        {
-            const int dstBytesToAlign = dstOffsetAligned - dstOffset;
-
-            if (dstBytesToAlign != 0)
-            {
-                const int firstRegSizeBytes = BlockUnrollHelper::GetRegSizeAtLeastBytes(dstBytesToAlign);
-
-                loadStream.LoadReg(srcOffset, firstRegSizeBytes);
-                storeStream.StoreReg(dstOffset, firstRegSizeBytes);
-
-                srcOffset = srcOffset + dstBytesToAlign;
-                dstOffset = dstOffsetAligned;
-            }
-
-            while (endDstOffset - dstOffset >= storePairRegsWritesBytes)
-            {
-                loadStream.LoadPairRegs(srcOffset, initialRegSizeBytes);
-                storeStream.StorePairRegs(dstOffset, initialRegSizeBytes);
-
-                srcOffset += storePairRegsWritesBytes;
-                dstOffset += storePairRegsWritesBytes;
-            }
-
-            if (endDstOffset - dstOffset >= initialRegSizeBytes)
-            {
-                loadStream.LoadReg(srcOffset, initialRegSizeBytes);
-                storeStream.StoreReg(dstOffset, initialRegSizeBytes);
-
-                srcOffset += initialRegSizeBytes;
-                dstOffset += initialRegSizeBytes;
-            }
-
-            if (dstOffset != endDstOffset)
-            {
-                const int lastRegSizeBytes = BlockUnrollHelper::GetRegSizeAtLeastBytes(endDstOffset - dstOffset);
-
-                loadStream.LoadReg(endSrcOffset - lastRegSizeBytes, lastRegSizeBytes);
-                storeStream.StoreReg(endDstOffset - lastRegSizeBytes, lastRegSizeBytes);
-            }
-        }
-        else
-        {
-            bool isSafeToWriteBehind = false;
-
-            while (endDstOffset - dstOffset >= initialRegSizeBytes)
-            {
-                loadStream.LoadReg(srcOffset, initialRegSizeBytes);
-                storeStream.StoreReg(dstOffset, initialRegSizeBytes);
-
-                srcOffset += initialRegSizeBytes;
-                dstOffset += initialRegSizeBytes;
-                isSafeToWriteBehind = true;
-            }
-
-            assert(endSrcOffset - srcOffset < initialRegSizeBytes);
-
-            while (dstOffset != endDstOffset)
-            {
-                if (isSafeToWriteBehind)
-                {
-                    const int lastRegSizeBytes = BlockUnrollHelper::GetRegSizeAtLeastBytes(endDstOffset - dstOffset);
-
-                    loadStream.LoadReg(endSrcOffset - lastRegSizeBytes, lastRegSizeBytes);
-                    storeStream.StoreReg(endDstOffset - lastRegSizeBytes, lastRegSizeBytes);
-                    break;
-                }
-
-                if (dstOffset + initialRegSizeBytes > endDstOffset)
-                {
-                    initialRegSizeBytes = initialRegSizeBytes / 2;
-                }
-                else
-                {
-                    loadStream.LoadReg(srcOffset, initialRegSizeBytes);
-                    storeStream.StoreReg(dstOffset, initialRegSizeBytes);
-
-                    srcOffset += initialRegSizeBytes;
-                    dstOffset += initialRegSizeBytes;
-                    isSafeToWriteBehind = true;
-                }
-            }
-        }
-    }
-
-    int            srcStartOffset;
-    int            dstStartOffset;
-    const unsigned byteCount;
-};
-
-//#endif // TARGET_ARM64
 
 //----------------------------------------------------------------------------------
 // genCodeForInitBlkUnroll: Generate unrolled block initialization code.
@@ -5008,21 +4371,11 @@ void CodeGen::genSaveCalleeSavedRegistersHelp(regMaskTP regsToSaveMask, int lowe
     assert(!(regsToSaveMask & (~RBM_CALLEE_SAVED)));
     assert(lowestCalleeSavedOffset >= 0);
 
-    emitter*  emit         = GetEmitter();
-    int       regNum       = FIRST_INT_CALLEE_SAVED;
-    regMaskTP regsMask     = regsToSaveMask & RBM_INT_CALLEE_SAVED;
-    uint64_t  maskSaveRegs = (uint64_t)regsMask.getLow() >> FIRST_INT_CALLEE_SAVED;
-    do
-    {
-        if (maskSaveRegs & 1)
-        {
-            emit->emitIns_R_R_I(INS_stg, EA_8BYTE, (regNumber)regNum, REG_SP, lowestCalleeSavedOffset);
-            //compiler->unwindSaveReg((regNumber)regNum, lowestCalleeSavedOffset);
-            lowestCalleeSavedOffset += REGSIZE_BYTES;
-        }
-        maskSaveRegs >>= 1;
-        regNum += 1;
-    } while (maskSaveRegs != 0);
+    // Integer registers are saved by the single STMG in genPushCalleeSavedRegisters; only float registers here.
+    emitter*  emit = GetEmitter();
+    int       regNum;
+    regMaskTP regsMask;
+    uint64_t  maskSaveRegs;
 
     regsMask     = regsToSaveMask & RBM_FLT_CALLEE_SAVED;
     maskSaveRegs = (uint64_t)regsMask.getLow() >> FIRST_FLT_CALLEE_SAVED;
@@ -5042,6 +4395,30 @@ void CodeGen::genSaveCalleeSavedRegistersHelp(regMaskTP regsToSaveMask, int lowe
 }
 
                                                                                                                               
+//------------------------------------------------------------------------
+// genFirstSavedGpr: Lowest GPR of the contiguous r<first>..r15 range that the prolog stores with a
+// single STMG and the epilog reloads with a single LMG.
+//
+// Arguments:
+//    savedRegs - the modified callee-saved registers
+//
+// Return Value:
+//    The lowest modified callee-saved register among r6..r10, or REG_FP (r11) if none of them is
+//    modified. r11, r14 and r15 are always saved, and r12/r13 lie above r11, so the range always
+//    covers them.
+//
+static regNumber genFirstSavedGpr(regMaskTP savedRegs)
+{
+    for (int reg = FIRST_INT_CALLEE_SAVED; reg < (int)REG_FP; reg++)
+    {
+        if ((savedRegs & genRegMask((regNumber)reg)) != RBM_NONE)
+        {
+            return (regNumber)reg;
+        }
+    }
+    return REG_FP;
+}
+
 //------------------------------------------------------------------------
 // genPushCalleeSavedRegisters: Push any callee-saved registers we have used.
 //
@@ -5107,7 +4484,10 @@ void CodeGen::genPushCalleeSavedRegisters()
 	//prologue according to the Z-ABI
 
 	//push callee-saved registers (stores in callers frame), store r11-FP, r14-RA and r15-SP in any case
-	GetEmitter()->emitIns_R_R_R_I(INS_stmg, EA_PTRSIZE, REG_FP, REG_SP, REG_SPBASE, 88);
+	// One STMG stores r<first>..r15 at their ABI slots (SP + 8*N).
+	regNumber firstGpr = genFirstSavedGpr(rsPushRegs);
+	GetEmitter()->emitIns_R_R_R_I(INS_stmg, EA_PTRSIZE, firstGpr, REG_SP, REG_SPBASE,
+	                              S390X_GPR_SAVE_OFFSET(firstGpr));
 	GetEmitter()->emitIns_R_R(INS_lgr, EA_PTRSIZE, REG_FP, REG_SP);
 	genSaveCalleeSavedRegistersHelp(rsPushRegs, 16);
 
@@ -5310,7 +4690,11 @@ void CodeGen::genFnEpilog(BasicBlock* block)
 #else  // TARGET_ARM64
 	int totalFrameSize = genTotalFrameSize();
         regNumber lmgBase = compiler->compLocallocUsed ? REG_FPBASE : REG_SPBASE;
-        GetEmitter()->emitIns_R_R_R_I(INS_lmg, EA_PTRSIZE, REG_FP, REG_SP, lmgBase, totalFrameSize + 88);
+
+        // One LMG reloads the same r<first>..r15 range the prolog stored with STMG.
+        regNumber firstGpr = genFirstSavedGpr(regSet.rsGetModifiedCalleeSavedRegsMask());
+        GetEmitter()->emitIns_R_R_R_I(INS_lmg, EA_PTRSIZE, firstGpr, REG_SP, lmgBase,
+                                      totalFrameSize + S390X_GPR_SAVE_OFFSET(firstGpr));
         inst_RV(INS_ret, REG_LR, TYP_I_IMPL);
         compiler->unwindReturn(REG_LR);
 #endif // TARGET_ARM64

@@ -20,8 +20,8 @@
   #define FEATURE_FIXED_OUT_ARGS   1       // Preallocate the outgoing arg area in the prolog
   #define FEATURE_STRUCTPROMOTE    1       // JIT Optimization to promote fields of structs into registers
   #define FEATURE_MULTIREG_STRUCT_PROMOTE 0 // s390x uses memory for large structs
-  #define FEATURE_FASTTAILCALL     1       // Tail calls made as epilog+jmp
-  #define FEATURE_TAILCALL_OPT     1       // opportunistic Tail calls (i.e. without ".tail" prefix) made as fast tail calls.
+  #define FEATURE_FASTTAILCALL     0       // Tail calls made as epilog+jmp (genCallInstruction for jumps is NYI)
+  #define FEATURE_TAILCALL_OPT     0       // (needs FEATURE_FASTTAILCALL) opportunistic Tail calls (i.e. without ".tail" prefix) made as fast tail calls.
   #define FEATURE_IMPLICIT_BYREFS       1  // Support for struct parameters passed via pointers to shadow copies
   #define FEATURE_MULTIREG_ARGS_OR_RET  0  // does not Support for passing and/or returning single values in more than one register
   #define FEATURE_MULTIREG_ARGS         0  // does not Support for passing a single argument in more than one register
@@ -269,6 +269,9 @@
   #define STR_SPBASE               "sp"
 
   #define S390X_REG_SAVE_AREA_SIZE  160    // Z ABI: 160-byte register save area at SP+0
+
+  // rN is saved at SP + 8*N in the RSA.
+  #define S390X_GPR_SAVE_OFFSET(reg) ((int)(reg) * REGSIZE_BYTES)
 
   #define FIRST_ARG_STACK_OFFS      S390X_REG_SAVE_AREA_SIZE 
 

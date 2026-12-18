@@ -1131,9 +1131,6 @@ public:
 // true if this 'imm' can be encoded as a input operand to a mov instruction
 static bool emitIns_valid_imm_for_mov(INT64 imm, emitAttr size);
 
-// true if this 'imm' can be encoded as a input operand to a vector movi instruction
-static bool emitIns_valid_imm_for_movi(INT64 imm, emitAttr size);
-
 // true if this 'immDbl' can be encoded as a input operand to a fmov instruction
 static bool emitIns_valid_imm_for_fmov(double immDbl);
 
@@ -1143,9 +1140,6 @@ static bool emitIns_valid_imm_for_add(INT64 imm, emitAttr size = EA_8BYTE);
 // true if this 'imm' can be encoded as a input operand to a cmp instruction
 static bool emitIns_valid_imm_for_cmp(INT64 imm, emitAttr size);
 
-// true if this 'imm' can be encoded as a input operand to an alu instruction
-static bool emitIns_valid_imm_for_alu(INT64 imm, emitAttr size);
-
 // true if this 'imm' can be encoded as the offset in a ldr/str instruction
 static bool emitIns_valid_imm_for_ldst_offset(INT64 imm, emitAttr size);
 // true if an indexed load/store can encode this offset
@@ -1154,18 +1148,6 @@ static bool emitIns_valid_indexed_ldst(instruction ins, ssize_t offset, unsigned
 static bool emitIns_valid_imm_for_lay(ssize_t imm);
 // index register, or 0 when there is none
 static unsigned s390xAddrIndex(instrDesc* id);
-
-// true if this 'imm' can be encoded as the offset in an unscaled ldr/str instruction
-static bool emitIns_valid_imm_for_unscaled_ldst_offset(INT64 imm);
-
-// true if this 'imm' can be encoded as a input operand to a ccmp instruction
-static bool emitIns_valid_imm_for_ccmp(INT64 imm);
-
-// true if 'imm' can be encoded as an offset in a ldp/stp instruction
-static bool canEncodeLoadOrStorePairOffset(INT64 imm, emitAttr size);
-
-// true if 'imm' can use the left shifted by 12 bits encoding
-static bool canEncodeWithShiftImmBy12(INT64 imm);
 
 // Normalize the 'imm' so that the upper bits, as defined by 'size' are zero
 static INT64 normalizeImm64(INT64 imm, emitAttr size);

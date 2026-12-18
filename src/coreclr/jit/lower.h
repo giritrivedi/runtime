@@ -100,10 +100,7 @@ private:
     bool      TryLowerNegToMulLongOp(GenTreeOp* op, GenTree** next);
 #endif
 #ifdef TARGET_S390X
-    bool      TryLowerAndOrToCCMP(GenTreeOp* tree, GenTree** next);
     bool      TryLowerAddSubToMulLongOp(GenTreeOp* op, GenTree** next);
-    insCflags TruthifyingFlags(GenCondition cond);
-    void      ContainCheckConditionalCompare(GenTreeCCMP* ccmp);
     bool      TryLowerNegToMulLongOp(GenTreeOp* op, GenTree** next);
 #endif
     void ContainCheckSelect(GenTreeOp* select);
@@ -361,7 +358,6 @@ private:
     bool     OptimizeForLdpStp(GenTreeIndir* ind);
     bool     TryMakeIndirsAdjacent(GenTreeIndir* prevIndir, GenTreeIndir* indir);
     bool     IsStoreToLoadForwardingCandidateInLoop(GenTreeIndir* prevIndir, GenTreeIndir* indir);
-    bool     TryMoveAddSubRMWAfterIndir(GenTreeLclVarCommon* store);
     bool     TryMakeIndirAndStoreAdjacent(GenTreeIndir* prevIndir, GenTreeLclVarCommon* store);
     void     MarkTree(GenTree* root);
     void     UnmarkTree(GenTree* root);
