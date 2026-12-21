@@ -4452,9 +4452,18 @@ var_types LclVarDsc::GetStackSlotHomeType() const
 
 
 #ifdef TARGET_S390X
-    if (lvIsParam && !lvIsRegArg && genActualType(GetRegisterType()) == TYP_INT)
+    if (lvIsParam && !lvIsRegArg)
     {
-        return TYP_LONG;
+        if (lvIsStructField)
+        {
+            // Field of a small struct on the stack is accessed with its own size.
+            return GetRegisterType();
+        }
+
+        if (genActualType(GetRegisterType()) == TYP_INT)
+        {
+            return TYP_LONG;
+        }
     }
 #endif
     return genActualType(GetRegisterType());
@@ -6105,6 +6114,13 @@ bool Compiler::lvaGetRelativeOffsetToCallerAllocatedSpaceForParameter(unsigned l
             // The subtraction of the segment offset accomplishes that here.
             //
             *offset = (int)segment.GetStackOffset() - (int)segment.Offset;
+
+#ifdef TARGET_S390X
+            if (varTypeIsStruct(lvaGetDesc(lclNum)->TypeGet()) && (segment.Size < TARGET_POINTER_SIZE))
+            {
+                *offset += TARGET_POINTER_SIZE - (int)segment.Size;
+            }
+#endif
         }
 
         return true;

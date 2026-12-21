@@ -4782,11 +4782,11 @@ instruction CodeGen::genGetInsForOper(GenTree* treeNode)
             {
                 if ((attr == EA_8BYTE) || (attr == EA_BYREF))
                 {
-                    ins = INS_ork;
+                    ins = INS_ogrk;
                 }
                 else
                 {
-                    ins = INS_ogrk;
+                    ins = INS_ork;
                 }
             }
             break;

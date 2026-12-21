@@ -1619,14 +1619,29 @@ int LinearScan::BuildNode(GenTree* tree)
         case GT_AND_NOT:
         case GT_OR:
         case GT_XOR:
-        case GT_LSH:
-        case GT_RSH:
-        case GT_RSZ:
-        case GT_ROR:
             srcCount = BuildBinaryUses(tree->AsOp());
             assert(dstCount == 1);
             BuildDef(tree);
             break;
+
+        case GT_LSH:
+        case GT_RSH:
+        case GT_RSZ:
+        case GT_ROL:
+        case GT_ROR:
+        {
+            // A variable shift count is encoded as the base register (B2) of an RSY-a instruction,
+            // Never allocate R0 for it.
+            GenTree* shiftBy = tree->gtGetOp2();
+            srcCount         = BuildOperandUses(tree->gtGetOp1());
+            if (!shiftBy->isContained())
+            {
+                srcCount += BuildOperandUses(shiftBy, availableIntRegs & ~genSingleTypeRegMask(REG_R0));
+            }
+            assert(dstCount == 1);
+            BuildDef(tree);
+        }
+        break;
 
     /*    case GT_BFIZ:
             assert(tree->gtGetOp1()->OperIs(GT_CAST));
