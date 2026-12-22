@@ -2834,6 +2834,12 @@ void LinearScan::setFrameType()
         removeMask |= RBM_OPT_RSVD.GetIntRegSet();
     }
 #endif // TARGET_ARMARCH || TARGET_RISCV64
+       //
+#ifdef TARGET_S390X
+    // s390x never reserves REG_OPT_RSVD (R13), so LSRA may allocate it.
+    // Nothing may call rsGetRsvdReg() on this target.
+    assert((compiler->codeGen->regSet.rsMaskResvd & RBM_OPT_RSVD) == RBM_NONE);
+#endif
 
     if ((removeMask != RBM_NONE) && ((availableIntRegs & removeMask) != 0))
     {
